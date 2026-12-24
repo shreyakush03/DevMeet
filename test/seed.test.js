@@ -10,13 +10,19 @@ const User = require("../src/models/user");
 const ConnectionRequest = require("../src/models/connectionRequest");
 const Message = require("../src/models/message");
 const Project = require("../src/models/project");
+const Sprint = require("../src/models/sprint");
 const { seed, cleanSeed, getRefusalReason, DUMMY_USERS, PASSWORD } = require("../scripts/seed");
 
 useDatabase();
 
-const snapshot = () => Promise.all([User, ConnectionRequest, Message, Project].map((model) =>
-    model.find().sort({ _id: 1 }).lean()));
-const counts = () => Promise.all([User, ConnectionRequest, Message, Project].map((model) => model.countDocuments()));
+const MODELS = [User, ConnectionRequest, Message, Project, Sprint];
+const snapshot = () => Promise.all(MODELS.map((model) => model.find().sort({ _id: 1 }).lean()));
+const counts = () => Promise.all(MODELS.map((model) => model.countDocuments()));
+
+const sprintBetween = (a, b) => Sprint.create({
+    inviterId: a, inviteeId: b, pairKey: Sprint.getPairKey(a, b), goal: "Goal", durationDays: 3,
+    tasks: [{ ownerId: a, text: "one" }, { ownerId: b, text: "two" }]
+});
 
 const loginAs = async (name) => {
     const agent = request.agent(app);
@@ -27,7 +33,7 @@ const loginAs = async (name) => {
 test("seeding gives working logins with a match, a chat and pending requests", async () => {
     const logins = await seed();
     assert.equal(logins.length, 12);
-    assert.deepEqual(await counts(), [12, 4, 4, 6]);
+    assert.deepEqual(await counts(), [12, 4, 4, 6, 3]);
     for (const user of await User.find().lean()) {
         assert.equal(user.emailVerified, true);
         assert.equal(user.emailKey, user.emailId);
@@ -48,6 +54,14 @@ test("seeding gives working logins with a match, a chat and pending requests", a
     assert.equal(chat.body.data[0].fromUserId, ravi.id);
     const projects = await asha.agent.get("/feed/projects").expect(200);
     assert.deepEqual(projects.body.data.map((p) => p.owner.username), ["zoya", "sam", "kabir", "ravi"]);
+
+    const sprints = (await asha.agent.get("/sprints").expect(200)).body.data;
+    assert.deepEqual(sprints.map((s) => s.status), ["active", "shipped"]);
+    assert.ok(sprints[0].tasks.some((t) => t.done) && sprints[0].tasks.some((t) => !t.done));
+    assert.equal(sprints[0].checkIns.length, 1);
+    assert.deepEqual(matches.body.data[0].sprintRecord, { shipped: 1, total: 1, partners: 1 });
+    const zoya = await loginAs("zoya");
+    assert.deepEqual((await zoya.agent.get("/profile/view").expect(200)).body.sprintRecord, { shipped: 1, total: 1, partners: 1 });
 });
 
 test("seeding again adds nothing, and cleaning leaves real accounts alone", async () => {
@@ -58,6 +72,7 @@ test("seeding again adds nothing, and cleaning leaves real accounts alone", asyn
     await connect(real, other);
     await real.agent.post("/chat/" + other.id).send({ text: "keep me" }).expect(201);
     await real.agent.post("/projects").send({ title: "Keep", description: "me" }).expect(201);
+    await sprintBetween(real.id, other.id);
     const realData = await snapshot();
     const assertRealKept = async () => {
         const now = await snapshot();
@@ -82,6 +97,7 @@ test("seeding again adds nothing, and cleaning leaves real accounts alone", asyn
     // requests and messages between a real user and a dummy go with the dummy
     await real.agent.post("/request/send/interested/" + asha.id).expect(200);
     await Message.create({ fromUserId: asha.id, toUserId: real.id, text: "bye" });
+    await sprintBetween(real.id, asha.id);
 
     assert.equal(await cleanSeed(), 12);
     assert.deepEqual(await snapshot(), realData);
@@ -153,11 +169,11 @@ test("the script seeds and cleans, printing the logins and never the URI", { tim
     assert.equal(seeded.code, 0, seeded.output);
     assert.match(seeded.output, /password Dummy@1234/);
     assert.match(seeded.output, /asha@devmeet\.test {2}\(asha\)/);
-    assert.deepEqual(await counts(), [12, 4, 4, 6]);
+    assert.deepEqual(await counts(), [12, 4, 4, 6, 3]);
 
     const cleaned = await run(t, env, "--clean");
     assert.equal(cleaned.code, 0, cleaned.output);
     assert.match(cleaned.output, /Removed 12 dummy users/);
-    assert.deepEqual(await counts(), [0, 0, 0, 0]);
+    assert.deepEqual(await counts(), [0, 0, 0, 0, 0]);
     assert.doesNotMatch(seeded.output + cleaned.output, /mongodb/);
 });

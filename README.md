@@ -1,10 +1,10 @@
 # DevTinder
 
-REST API for "Tinder for developers": sign up, browse other developers, send and review connection requests, chat with your matches, and share your projects. Built with Express 5 and MongoDB (Mongoose 9).
+REST API for "Tinder for developers": sign up, browse other developers, send and review connection requests, chat with your matches, share your projects, and ship small goals together. Built with Express 5 and MongoDB (Mongoose 9).
 
 ## Setup
 
-Requires Node.js 20.19 or newer and MongoDB.
+Requires Node.js 20.19 or newer and MongoDB 6.0 or newer.
 
 ```bash
 npm install
@@ -46,9 +46,9 @@ Accounts created before usernames existed have none and keep working. They can a
 
 ## Dummy users
 
-`npm run seed` adds 12 developer profiles to a local database, such as `asha@devmeet.test` (username `asha`), all with the password `Dummy@1234`, and prints the logins. `asha` and `ravi` are connected and have a short chat, and `asha` has 3 pending requests. Six of them have a project, three of those on public accounts. Running it again adds no duplicates and leaves other accounts alone; if a real user has one of the usernames, the dummy gets a variant such as `asha_dev`.
+`npm run seed` adds 12 developer profiles to a local database, such as `asha@devmeet.test` (username `asha`), all with the password `Dummy@1234`, and prints the logins. `asha` and `ravi` are connected and have a short chat, and `asha` has 3 pending requests. Six of them have a project, three of those on public accounts. There are three [trial sprints](#trial-sprints): a shipped and an active one between `asha` and `ravi`, and a shipped one between `kabir` and `zoya`, who aren't connected. Running it again adds no duplicates and leaves other accounts alone; if a real user has one of the usernames, the dummy gets a variant such as `asha_dev`.
 
-`npm run seed:clean` removes the `@devmeet.test` users, and their projects, requests and messages.
+`npm run seed:clean` removes the `@devmeet.test` users, and their projects, sprints, requests and messages.
 
 Both refuse to run when `NODE_ENV` is `production` or `DB_CONNECTION_STRING` doesn't point at `localhost`, `127.0.0.1` or `[::1]`.
 
@@ -57,6 +57,18 @@ Both refuse to run when `NODE_ENV` is `production` or `DB_CONNECTION_STRING` doe
 Users can add projects, which others see in `GET /feed/projects`: those of your connections, and those of every account with `isPublic` set. Your own are left out. Accounts are private until their owner sends `{isPublic: true}` to `PATCH /profile/edit`. The setting only affects projects: the developer feed shows everyone either way.
 
 A project has a `title` (up to 80 characters), a `description` (up to 1000), and optionally `techStack` (up to 10 names), `repoUrl` and `liveUrl` (`http://` or `https://`; an empty string removes a link).
+
+## Trial sprints
+
+Two connected users agree on a small goal with a deadline, split it into tasks, check in, and both confirm that it shipped.
+
+- The inviter sends a `goal` (up to 120 characters), `durationDays` (3, 7 or 14) and 2 to 10 tasks, at least one for each. The clock starts when the other accepts.
+- A pair has one open (invited or active) sprint at a time. A user can have 10 unanswered invitations and send 30 an hour.
+- Only its owner can tick off a task. Each member can check in once per UTC day.
+- When all tasks are done, both confirm. Reopening a task withdraws the confirmations.
+- A sprint still active 2 days after its end is `expired`. This is applied when sprints or records are next read, so no scheduled job is needed.
+
+Users in `GET /feed`, `/user/connection`, `/user/requests/received` (on `fromUserId`) and `/profile/view`, and `PATCH /profile/edit`, carry a `sprintRecord` of `{shipped, total, partners}`. `total` is the shipped and expired sprints, plus those the user left (leaving never counts against the other member). `partners` is the number of different people shipped with.
 
 ## Email verification
 
@@ -152,5 +164,15 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | POST | `/projects` | Yes | Add a project |
 | PATCH | `/projects/:projectId` | Yes | Change any fields of your project |
 | DELETE | `/projects/:projectId` | Yes | Delete your project |
+| POST | `/sprints` | Yes | `{userId, goal, durationDays, tasks: [{text, assignee}]}`, `assignee` being `me` or `partner`. Invite a connection to a [sprint](#trial-sprints) |
+| GET | `/sprints?limit=&before=` | Yes | Your sprints, newest first. `limit` 1-50 (default 20). Pass `nextCursor` as `before` for older ones |
+| GET | `/sprints/:id` | Yes | One of your sprints |
+| POST | `/sprints/:id/accept` | Yes | Invitee only: start the sprint |
+| POST | `/sprints/:id/decline` | Yes | Invitee only |
+| POST | `/sprints/:id/cancel` | Yes | Inviter only, before it is answered |
+| POST | `/sprints/:id/leave` | Yes | Leave an active sprint |
+| PATCH | `/sprints/:id/tasks/:taskId` | Yes | `{done}`. Your own tasks only |
+| POST | `/sprints/:id/check-ins` | Yes | `{text}` (up to 500 characters), once per UTC day |
+| POST | `/sprints/:id/ship` | Yes | `{resultUrl?}`. Confirm it shipped; it is `shipped` once both have |
 | POST | `/chat/:userId` | Yes | `{text}` (up to 2000 characters). Matches only |
 | GET | `/chat/:userId?limit=&before=` | Yes | Messages, oldest to newest. `limit` 1-50 (default 20). Pass `nextCursor` as `before` for older ones |

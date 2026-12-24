@@ -81,9 +81,25 @@ const usernameLimiter = rateLimit({
     }
 })
 
+const sprintStore = new MemoryStore()
+
+// by user rather than address, so it must come after UserAuth
+const sprintLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 30,
+    store: sprintStore,
+    keyGenerator: (req) => String(req.user._id),
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).json({ message: "Too many invitations. Please try again later" })
+    }
+})
+
 module.exports = {
     signupLimiter, signupStore,
     resendLimiter, resendStore,
     googleLimiter, googleStore,
-    usernameLimiter, usernameStore
+    usernameLimiter, usernameStore,
+    sprintLimiter, sprintStore
 }

@@ -6,6 +6,7 @@ const User = require("../src/models/user")
 const ConnectionRequest = require("../src/models/connectionRequest")
 const Message = require("../src/models/message")
 const Project = require("../src/models/project")
+const Sprint = require("../src/models/sprint")
 const { isUsernameClash } = require("../src/utils/username")
 
 // .test is reserved, so no real mailbox can have these addresses
@@ -43,6 +44,28 @@ const DUMMY_PROJECTS = [
 ]
 
 const PENDING_FOR_ASHA = ["meera", "arjun", "priya"]
+
+// the first of each pair invited the second. Tasks are [who, text, done]; days are counted back from now
+const DUMMY_SPRINTS = [
+    {
+        members: ["asha", "ravi"], status: "shipped", goal: "Ship a contrast checker API", durationDays: 7, startedDaysAgo: 20,
+        tasks: [["asha", "Build the colour picker form", true], ["ravi", "Write the contrast endpoint", true]],
+        checkIns: [["ravi", "The endpoint is done, on to the tests."]]
+    },
+    {
+        members: ["asha", "ravi"], status: "active", goal: "Add saved queries to QueryLens", durationDays: 7, startedDaysAgo: 2,
+        tasks: [
+            ["asha", "Design the saved queries list", true], ["asha", "Hook the list up to the API", false],
+            ["ravi", "Store queries per user", true], ["ravi", "Add an index for the list", false]
+        ],
+        checkIns: [["ravi", "Saving works. Index next."]]
+    },
+    {
+        members: ["kabir", "zoya"], status: "shipped", goal: "Give tinyshell a friendly landing page", durationDays: 3, startedDaysAgo: 10,
+        tasks: [["kabir", "Write the feature list", true], ["zoya", "Design and build the page", true]],
+        checkIns: [["zoya", "Page is live, tweaking the palette."]]
+    }
+]
 
 // why the database must not be touched, or null
 const getRefusalReason = ({ NODE_ENV, DB_CONNECTION_STRING: uri } = process.env) => {
@@ -130,6 +153,40 @@ const seed = async () => {
         }
     }
 
+    await Sprint.init()
+    // a pair that already has a sprint is left as it is
+    const seededPairs = new Set()
+    for (const { members } of DUMMY_SPRINTS) {
+        const pairKey = Sprint.getPairKey(users[members[0]]._id, users[members[1]]._id)
+        if (await Sprint.exists({ pairKey })) {
+            seededPairs.add(pairKey)
+        }
+    }
+    for (const { members, status, startedDaysAgo, tasks, checkIns, ...sprint } of DUMMY_SPRINTS) {
+        const [inviterId, inviteeId] = members.map((name) => users[name]._id)
+        const pairKey = Sprint.getPairKey(inviterId, inviteeId)
+        if (seededPairs.has(pairKey)) {
+            continue
+        }
+        const startsAt = new Date(Date.now() - startedDaysAgo * Sprint.DAY_MS)
+        const endsAt = new Date(startsAt.getTime() + sprint.durationDays * Sprint.DAY_MS)
+        const checkedInAt = new Date(startsAt.getTime() + Sprint.DAY_MS)
+        await Sprint.create({
+            ...sprint,
+            inviterId,
+            inviteeId,
+            pairKey,
+            status,
+            startsAt,
+            endsAt,
+            tasks: tasks.map(([owner, text, done]) => ({ ownerId: users[owner]._id, text, done })),
+            checkIns: checkIns.map(([author, text]) => ({
+                userId: users[author]._id, text, day: checkedInAt.toISOString().slice(0, 10), createdAt: checkedInAt
+            })),
+            ...(status === "shipped" ? { finishedAt: endsAt, shippedBy: [inviterId, inviteeId] } : {})
+        })
+    }
+
     return DUMMY_USERS.map(({ username }) => ({
         emailId: users[username].emailId,
         username: users[username].username
@@ -147,6 +204,7 @@ const cleanSeed = async () => {
     await ConnectionRequest.deleteMany(involved)
     await Message.deleteMany(involved)
     await Project.deleteMany({ ownerId: { $in: ids } })
+    await Sprint.deleteMany({ $or: [{ inviterId: { $in: ids } }, { inviteeId: { $in: ids } }] })
     await User.deleteMany({ _id: { $in: ids } })
     return ids.length
 }

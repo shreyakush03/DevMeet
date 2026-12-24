@@ -5,6 +5,7 @@ const User = require("../models/user")
 
 const ConnectionRequest = require("../models/connectionRequest")
 const { isVerificationRequired } = require("../utils/verification")
+const { getSprintRecords, withSprintRecords } = require("../utils/sprintRecord")
 
 const USER_SAFE_DATA = "firstName lastName username photoUrl age gender about skills"
 
@@ -18,10 +19,16 @@ userRouter.get("/user/requests/received",
                 status: "interested"
             }).populate("fromUserId", USER_SAFE_DATA)
 
+            // skip requests whose sender has since been deleted
+            const rows = connectionRequest.filter((row) => row.fromUserId)
+            const records = await getSprintRecords(rows.map((row) => row.fromUserId._id))
+
             res.json({
                 message: "All the interested requests",
-                // skip requests whose sender has since been deleted
-                data: connectionRequest.filter((row) => row.fromUserId)
+                data: rows.map((row) => ({
+                    ...row.toJSON(),
+                    fromUserId: { ...row.fromUserId.toJSON(), sprintRecord: records.get(String(row.fromUserId._id)) }
+                }))
             })
         } catch (err) {
             res.status(400).send("Error :" + err.message)
@@ -53,7 +60,7 @@ userRouter.get("/user/connection",
                     return row.fromUserId
                 })
 
-            res.json({ data })
+            res.json({ data: await withSprintRecords(data) })
 
 
 
@@ -103,7 +110,7 @@ userRouter.get("/feed",
                 .sort({ _id: 1 })
                 .skip(skip)
                 .limit(limit)
-           res.json({data:user})
+           res.json({data: await withSprintRecords(user)})
         }
         catch (err) {
             res

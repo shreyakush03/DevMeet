@@ -5,12 +5,13 @@ const bcrypt = require("bcrypt")
 const validator = require("validator")
 const { ValidateEditProfileData } = require("../utils/validation")
 const { USERNAME_TAKEN_MESSAGE, getUsernameError, isUsernameClash } = require("../utils/username")
+const { withSprintRecords } = require("../utils/sprintRecord")
 const profileRouter = express.Router();
 
 
 profileRouter.get("/profile/view", UserAuth, async (req, res) => {
     try {
-        const user = req.user;
+        const [user] = await withSprintRecords([req.user]);
         res.send(user)
     } catch (err) {
         res.status(400).send("Error : " + err.message)
@@ -36,9 +37,10 @@ profileRouter.patch("/profile/edit", UserAuth, async (req, res) => {
 
         await loggedInUser.save()
 
+        const [info] = await withSprintRecords([loggedInUser])
         res.json({
             message: `${loggedInUser.firstName}, Your profile was updated successfully `,
-            info: loggedInUser
+            info
         })
 
 
