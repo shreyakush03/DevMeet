@@ -1,0 +1,88 @@
+const express = require("express")
+const chatRouter = express.Router()
+const { UserAuth } = require("../middlewares/auth")
+const ConnectionRequest = require("../models/connectionRequest")
+const Message = require("../models/message")
+
+const MAX_TEXT_LENGTH = 2000
+
+const isObjectId = (value) => typeof value === "string" && /^[0-9a-f]{24}$/i.test(value)
+
+// only users with an accepted connection request can chat
+const isConnected = (userId, otherUserId) => ConnectionRequest.exists({
+    $or: [
+        { fromUserId: userId, toUserId: otherUserId },
+        { fromUserId: otherUserId, toUserId: userId }
+    ],
+    status: "accepted"
+})
+
+chatRouter.post("/chat/:userId", UserAuth, async (req, res) => {
+    try {
+        const fromUserId = req.user._id;
+        const toUserId = req.params.userId;
+        const { text } = req.body || {};
+
+        if (!isObjectId(toUserId)) {
+            return res.status(400).json({ message: "Invalid userId" })
+        }
+        if (typeof text !== "string" || !text.trim() || text.trim().length > MAX_TEXT_LENGTH) {
+            return res.status(400).json({
+                message: "Text must be between 1 and " + MAX_TEXT_LENGTH + " characters"
+            })
+        }
+        if (!(await isConnected(fromUserId, toUserId))) {
+            return res.status(403).json({ message: "You can only chat with your connections" })
+        }
+
+        const data = await Message.create({ fromUserId, toUserId, text })
+        res.status(201).json({ message: "Message sent", data })
+    } catch (err) {
+        res.status(400).send("Error : " + err.message)
+    }
+})
+
+chatRouter.get("/chat/:userId", UserAuth, async (req, res) => {
+    try {
+        const loggedInUserId = req.user._id;
+        const otherUserId = req.params.userId;
+        const { before } = req.query;
+
+        if (!isObjectId(otherUserId)) {
+            return res.status(400).json({ message: "Invalid userId" })
+        }
+        if (before !== undefined && !isObjectId(before)) {
+            return res.status(400).json({ message: "Invalid before cursor" })
+        }
+        if (!(await isConnected(loggedInUserId, otherUserId))) {
+            return res.status(403).json({ message: "You can only chat with your connections" })
+        }
+
+        let limit = parseInt(req.query.limit);
+        limit = Number.isNaN(limit) ? 20 : Math.min(Math.max(limit, 1), 50);
+
+        const filter = {
+            $or: [
+                { fromUserId: loggedInUserId, toUserId: otherUserId },
+                { fromUserId: otherUserId, toUserId: loggedInUserId }
+            ]
+        }
+        if (before) {
+            filter._id = { $lt: before }
+        }
+
+        // fetch one extra message to know whether older ones exist
+        const messages = await Message.find(filter)
+            .sort({ _id: -1 })
+            .limit(limit + 1)
+
+        const hasMore = messages.length > limit
+        const data = messages.slice(0, limit).reverse()
+
+        res.json({ data, nextCursor: hasMore ? data[0]._id : null })
+    } catch (err) {
+        res.status(400).send("Error : " + err.message)
+    }
+})
+
+module.exports = chatRouter;

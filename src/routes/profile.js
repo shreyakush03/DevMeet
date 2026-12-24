@@ -2,6 +2,7 @@ const express = require("express")
 const { UserAuth } = require("../middlewares/auth");
 const User = require("../models/user")
 const bcrypt = require("bcrypt")
+const validator = require("validator")
 const { ValidateEditProfileData } = require("../utils/validation")
 const profileRouter = express.Router();
 
@@ -21,7 +22,6 @@ profileRouter.patch("/profile/edit", UserAuth, async (req, res) => {
             throw new Error("Invalid edit requests")
         }
         const loggedInUser = req.user;
-        console.log(loggedInUser)
 
         Object.keys(req.body).forEach((key) => (loggedInUser[key] = req.body[key]))
 
@@ -40,13 +40,19 @@ profileRouter.patch("/profile/edit", UserAuth, async (req, res) => {
 })
 
 profileRouter.patch("/profile/password", UserAuth, async (req, res) => {
+    try {
+        const { password } = req.body || {};
+        if (typeof password !== "string" || !validator.isStrongPassword(password)) {
+            throw new Error("Enter strong password")
+        }
+        const user = req.user
+        user.password = await bcrypt.hash(password, 10);
 
-    const { password } = req.body;
-    const user = req.user
-    user.password = await bcrypt.hash(password, 10);
-    
-    await user.save()
-    res.send("New password")
+        await user.save()
+        res.send("New password")
+    } catch (err) {
+        res.status(400).send("Error : " + err.message)
+    }
 })
 
 

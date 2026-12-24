@@ -8,8 +8,8 @@ const UserSchema = mongoose.Schema(
         firstName: {
             type: String,
             required: true,
-            minLenth:4,
-            maxLength:30,
+            minlength:1,
+            maxlength:30,
         },
         lastName: {
             type: String
@@ -17,6 +17,7 @@ const UserSchema = mongoose.Schema(
         emailId: {
             type: String,
             required: true,
+            unique: true,
             lowercase: true,
             trim: true,
             validate(value){
@@ -30,7 +31,7 @@ const UserSchema = mongoose.Schema(
             required: true,
             validate(value){
                 if(!validator.isStrongPassword(value)){
-                    throw new Error("Enter strong password" + value)
+                    throw new Error("Enter strong password")
                 }
             }
         },
@@ -61,7 +62,14 @@ const UserSchema = mongoose.Schema(
         }
     },
     {
-        timestamps: true
+        timestamps: true,
+        toJSON: {
+            // never send the password hash to the client
+            transform(doc, ret) {
+                delete ret.password;
+                return ret;
+            }
+        }
     }
 );
 
@@ -71,7 +79,7 @@ UserSchema.index({gender:1})
 UserSchema.methods.getJWT = async function(){
    
     const user = this;
-    const token = await jwt.sign({_id: user._id}, "DevTinder@123")
+    const token = await jwt.sign({_id: user._id}, process.env.JWT_SECRET, { expiresIn: "7d" })
     return token;
 }
 UserSchema.methods.validatePassword = async function(passwordInputByUser){

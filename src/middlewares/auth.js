@@ -8,13 +8,18 @@ const UserAuth = async (req, res, next) => {
             return res.status(401).send("Please login ")
             // throw new Error("You need to login!!!!!")
         }
-        const decodeData = await jwt.verify(token, "DevTinder@123")
-        
+        let decodeData;
+        try {
+            decodeData = jwt.verify(token, process.env.JWT_SECRET)
+        } catch (err) {
+            return res.status(401).send("Error : " + err.message)
+        }
+
         const { _id } = decodeData;
 
         const user = await User.findById(_id)
         if (!user) {
-            throw new Error("User not found")
+            return res.status(401).send("Error : User not found")
         }
         req.user = user;
         next();

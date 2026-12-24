@@ -92,14 +92,14 @@ requestRouter.post("/request/review/:status/:requestId",
 
             const data = await connectionRequest.save()
             res.json({
-                message:"Connection request" + status,
+                message:"Connection request " + status,
                 data
             })
 
 
         }
         catch (err) {
-
+            res.status(400).send("Error: " + err.message)
         }
     }
 )

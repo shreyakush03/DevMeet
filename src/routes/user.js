@@ -5,7 +5,7 @@ const User = require("../models/user")
 
 const ConnectionRequest = require("../models/connectionRequest")
 
-const USER_SAFE_DATA = "firstName lastName photoURL skills"
+const USER_SAFE_DATA = "firstName lastName photoUrl age gender about skills"
 
 userRouter.get("/user/requests/received",
     UserAuth,
@@ -19,7 +19,8 @@ userRouter.get("/user/requests/received",
 
             res.json({
                 message: "All the interested requests",
-                data: connectionRequest
+                // skip requests whose sender has since been deleted
+                data: connectionRequest.filter((row) => row.fromUserId)
             })
         } catch (err) {
             res.status(400).send("Error :" + err.message)
@@ -35,25 +36,28 @@ userRouter.get("/user/connection",
             const connectionRequest = await ConnectionRequest.find({
                 $or: [
                     { toUserId: loggedIn._id, status: "accepted" },
-                    { fromUserID: loggedIn._id, status: "accepted" },
+                    { fromUserId: loggedIn._id, status: "accepted" },
                 ],
             })
                 .populate("fromUserId", USER_SAFE_DATA)
                 .populate("toUserId", USER_SAFE_DATA);
 
-            const data = await connectionRequest.map((row) => {
-                if (row.fromUserId._id.toString() === loggedIn._id.toString()) {
-                    return row.toUserId
-                }
-                return row.fromUserId
-            })
+            // skip connections where either user has since been deleted
+            const data = connectionRequest
+                .filter((row) => row.fromUserId && row.toUserId)
+                .map((row) => {
+                    if (row.fromUserId._id.toString() === loggedIn._id.toString()) {
+                        return row.toUserId
+                    }
+                    return row.fromUserId
+                })
 
             res.json({ data })
 
 
 
         } catch (err) {
-
+            res.status(400).send("Error :" + err.message)
         }
     }
 );
@@ -65,9 +69,9 @@ userRouter.get("/feed",
 
             const loggedInUser = req.user;
 
-            const page = parseInt(req.query.page) || 1
+            const page = Math.max(parseInt(req.query.page) || 1, 1)
             let limit = parseInt(req.query.limit) || 10;
-            limit = limit > 50 ? 50 : limit;
+            limit = Math.min(Math.max(limit, 1), 50);
 
             const skip = (page - 1) * limit;
 
@@ -91,6 +95,7 @@ userRouter.get("/feed",
                 ]
             })
                 .select(USER_SAFE_DATA)
+                .sort({ _id: 1 })
                 .skip(skip)
                 .limit(limit)
            res.json({data:user})
