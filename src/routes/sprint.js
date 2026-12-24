@@ -9,6 +9,7 @@ const ConnectionRequest = require("../models/connectionRequest")
 const { DAY_MS, DURATIONS, OPEN_STATUSES, MIN_TASKS, MAX_TASKS, MAX_GOAL, MAX_TASK_TEXT, MAX_CHECK_IN, isLink } = Sprint
 const PARTNER_SAFE_DATA = "firstName lastName username photoUrl"
 const MAX_PENDING_INVITES = 10
+const MAX_LISTED_INVITATIONS = 10
 const OPEN_MESSAGE = "You already have an open sprint with this person"
 const CAP_MESSAGE = `You can have at most ${MAX_PENDING_INVITES} unanswered invitations. Cancel one first`
 
@@ -206,6 +207,18 @@ sprintRouter.get("/sprints", UserAuth, handle(async (req, res) => {
         data: page.map((sprint) => serialize(sprint, userId)),
         nextCursor: sprints.length > limit ? page[page.length - 1]._id : null
     })
+}))
+
+// For notifications: those waiting for the user's answer, so they need no "read" state.
+// Before /sprints/:id, which would match it too
+sprintRouter.get("/sprints/invitations", UserAuth, handle(async (req, res) => {
+    const userId = req.user._id
+    const filter = { inviteeId: userId, status: "invited" }
+    const [sprints, total] = await Promise.all([
+        populateMembers(Sprint.find(filter).sort({ _id: -1 }).limit(MAX_LISTED_INVITATIONS)),
+        Sprint.countDocuments(filter)
+    ])
+    res.json({ data: sprints.map((sprint) => serialize(sprint, userId)), total })
 }))
 
 sprintRouter.get("/sprints/:id", UserAuth, withSprint(async (req, res, id, userId) => {

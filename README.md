@@ -166,6 +166,7 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | DELETE | `/projects/:projectId` | Yes | Delete your project |
 | POST | `/sprints` | Yes | `{userId, goal, durationDays, tasks: [{text, assignee}]}`, `assignee` being `me` or `partner`. Invite a connection to a [sprint](#trial-sprints) |
 | GET | `/sprints?limit=&before=` | Yes | Your sprints, newest first. `limit` 1-50 (default 20). Pass `nextCursor` as `before` for older ones |
+| GET | `/sprints/invitations` | Yes | `{data, total}`: the newest 10 invitations waiting for your answer, and how many there are |
 | GET | `/sprints/:id` | Yes | One of your sprints |
 | POST | `/sprints/:id/accept` | Yes | Invitee only: start the sprint |
 | POST | `/sprints/:id/decline` | Yes | Invitee only |
