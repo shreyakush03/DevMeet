@@ -1,7 +1,8 @@
 const validator = require("validator")
+const { getUsernameError } = require("./username")
 
 const ValidateSignupData = (req) => {
-   const { firstName, lastName, emailId, password } = req.body;
+   const { firstName, lastName, emailId, password, username } = req.body;
    if (!firstName || !lastName) {
       throw new Error("Enter valid name");
    }
@@ -11,10 +12,14 @@ const ValidateSignupData = (req) => {
    else if (!validator.isStrongPassword(password)) {
       throw new Error("Password is invalid");
    }
+   const usernameError = getUsernameError(username);
+   if (usernameError) {
+      throw new Error(usernameError);
+   }
 }
 
 const ValidateEditProfileData = (req) => {
-   const allowedEditFields = ["firstName", "lastName", "age", "gender", "about", "skills", "photoUrl"]
+   const allowedEditFields = ["firstName", "lastName", "username", "age", "gender", "about", "skills", "photoUrl"]
 
    if (!req.body) {
       return false;

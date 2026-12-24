@@ -2,6 +2,8 @@ const mongoose = require("mongoose");
 const validator = require("validator")
 const jwt = require("jsonwebtoken")
 const bcrypt = require("bcrypt")
+const { getEmailKey } = require("../utils/emailKey")
+const { getUsernameError } = require("../utils/username")
 
 const UserSchema = mongoose.Schema(
     {
@@ -14,10 +16,21 @@ const UserSchema = mongoose.Schema(
         lastName: {
             type: String
         },
+        // unique. Missing on users created before usernames existed
+        username: {
+            type: String,
+            lowercase: true,
+            trim: true,
+            validate(value){
+                const error = value !== null && getUsernameError(value)
+                if (error) {
+                    throw new Error(error)
+                }
+            }
+        },
         emailId: {
             type: String,
             required: true,
-            unique: true,
             lowercase: true,
             trim: true,
             validate(value){
@@ -26,9 +39,34 @@ const UserSchema = mongoose.Schema(
                 }
             }
         },
+        // one per inbox. Missing on users created before this field existed
+        emailKey: {
+            type: String
+        },
+        // no default: users created before verification existed lack it and stay usable.
+        // Only false means unverified
+        emailVerified: {
+            type: Boolean
+        },
+        verifyTokenHash: {
+            type: String
+        },
+        verifyTokenExpires: {
+            type: Date
+        },
+        verifyEmailSentAt: {
+            type: Date
+        },
+        // Google's id of the user (the "sub" claim), for those who use Google login
+        googleId: {
+            type: String
+        },
         password: {
             type: String,
-            required: true,
+            // Google users have none until they set one
+            required: function () {
+                return !this.googleId
+            },
             validate(value){
                 if(!validator.isStrongPassword(value)){
                     throw new Error("Enter strong password")
@@ -64,9 +102,14 @@ const UserSchema = mongoose.Schema(
     {
         timestamps: true,
         toJSON: {
-            // never send the password hash to the client
+            // never send the password hash or internal fields to the client
             transform(doc, ret) {
                 delete ret.password;
+                delete ret.emailKey;
+                delete ret.googleId;
+                delete ret.verifyTokenHash;
+                delete ret.verifyTokenExpires;
+                delete ret.verifyEmailSentAt;
                 return ret;
             }
         }
@@ -75,6 +118,24 @@ const UserSchema = mongoose.Schema(
 
 UserSchema.index({firstName:1});
 UserSchema.index({gender:1})
+// partial, so that users without a username don't collide
+UserSchema.index({username:1}, {unique: true, partialFilterExpression: {username: {$type: "string"}}})
+// only documents with a key are indexed, so older duplicate accounts don't stop the build
+UserSchema.index({emailKey:1}, {unique: true, partialFilterExpression: {emailKey: {$type: "string"}}})
+UserSchema.index({googleId:1}, {unique: true, partialFilterExpression: {googleId: {$type: "string"}}})
+// for login. Includes _id so that it can't conflict with the unique emailId_1 index
+// that existing databases may still have
+UserSchema.index({emailId:1, _id:1})
+
+// only accounts waiting for verification have a token
+UserSchema.index({verifyTokenHash:1}, {partialFilterExpression: {verifyTokenHash: {$type: "string"}}})
+
+// only for new users: older accounts that share an inbox must stay editable
+UserSchema.pre("validate", function () {
+    if (this.isNew && typeof this.emailId === "string") {
+        this.emailKey = getEmailKey(this.emailId)
+    }
+})
 
 UserSchema.methods.getJWT = async function(){
    
@@ -85,6 +146,10 @@ UserSchema.methods.getJWT = async function(){
 UserSchema.methods.validatePassword = async function(passwordInputByUser){
     const user = this;
     const passwordHash = user.password
+    // bcrypt throws without a hash
+    if (!passwordHash) {
+        return false
+    }
 
     const isPasswordValid = await bcrypt.compare(passwordInputByUser, passwordHash)
 

@@ -4,8 +4,9 @@ const userRouter = express.Router();
 const User = require("../models/user")
 
 const ConnectionRequest = require("../models/connectionRequest")
+const { isVerificationRequired } = require("../utils/verification")
 
-const USER_SAFE_DATA = "firstName lastName photoUrl age gender about skills"
+const USER_SAFE_DATA = "firstName lastName username photoUrl age gender about skills"
 
 userRouter.get("/user/requests/received",
     UserAuth,
@@ -88,12 +89,16 @@ userRouter.get("/feed",
                 hideUserFromFeed.add(req.toUserId.toString())
             });
 
-            const user = await User.find({
-                $and: [
-                    { _id: { $nin: Array.from(hideUserFromFeed) } },
-                    { _id: { $ne: loggedInUser._id } }
-                ]
-            })
+            const filters = [
+                { _id: { $nin: Array.from(hideUserFromFeed) } },
+                { _id: { $ne: loggedInUser._id } }
+            ]
+            if (isVerificationRequired()) {
+                // not equal to false, so that users without the field stay
+                filters.push({ emailVerified: { $ne: false } })
+            }
+
+            const user = await User.find({ $and: filters })
                 .select(USER_SAFE_DATA)
                 .sort({ _id: 1 })
                 .skip(skip)

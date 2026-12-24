@@ -1,6 +1,6 @@
 # DevTinder
 
-REST API for "Tinder for developers": sign up, browse other developers, send and review connection requests, and chat with your matches. Built with Express 5 and MongoDB (Mongoose 8).
+REST API for "Tinder for developers": sign up, browse other developers, send and review connection requests, and chat with your matches. Built with Express 5 and MongoDB (Mongoose 9).
 
 ## Setup
 
@@ -9,6 +9,7 @@ Requires Node.js 20.19 or newer and MongoDB.
 ```bash
 npm install
 cp .env.example .env   # then edit the values
+npm run seed           # optional: dummy users for a local database
 npm run dev
 ```
 
@@ -21,6 +22,91 @@ npm run dev
 | `FRONTEND_URL` | Origin allowed by CORS, with credentials |
 | `JWT_SECRET` | Secret used to sign login tokens. Required |
 | `NODE_ENV` | Set to `production` to send the cookie with `Secure` and `SameSite=None` (requires HTTPS) |
+| `REQUIRE_EMAIL_VERIFICATION` | Set to `true` to turn [email verification](#email-verification) on. Off by default, and for any other value |
+| `APP_URL` | Public URL of this API, used in verification links (default `http://localhost:<PORT>`). Required in production when verification is on |
+| `RESEND_API_KEY` | [Resend](https://resend.com) API key for the verification email. Required in production when verification is on. When empty elsewhere, the link is printed to the console |
+| `EMAIL_FROM` | Sender address (default `DevMeet <onboarding@resend.dev>`). Required in production when verification is on |
+| `SIGNUP_LIMIT` | Accounts one IP can create per hour (default `5` in production, `100` otherwise). Failed signups don't count |
+| `TRUST_PROXY` | Number of proxies in front of the server, usually `1` on hosts such as Render. Leave unset when there is none |
+| `GOOGLE_CLIENT_ID` | OAuth client ID for [Google login](#continue-with-google). Optional: without it `POST /auth/google` answers `503` |
+
+Over the signup limit, `POST /signup` answers `429`. Without `TRUST_PROXY` behind a proxy, all users share one IP and so one limit. Counts are kept in memory: they reset on restart and are not shared between instances.
+
+Resend's `onboarding@resend.dev` sender only delivers to the Resend account owner's own address. To email real users, verify a domain in Resend and set `EMAIL_FROM` to an address on it.
+
+Each email inbox gets one account. For `gmail.com` and `googlemail.com`, dots and a `+tag` in the name are ignored and the two domains count as the same; other addresses are only compared without regard to case. Login still uses the address as it was registered.
+
+## Usernames
+
+Signup requires a unique `username`: 3-20 letters, numbers or `_`, starting with a letter. It is stored in lowercase, so it is unique regardless of case. `admin`, `root`, `support`, `devmeet`, `api`, `null`, `undefined` and `me` are reserved and reported as taken.
+
+Accounts created before usernames existed have none and keep working. They can add one with `PATCH /profile/edit`; a username can be changed but not removed. New Google users get one made from their Google name and random digits, never from their email address. Linking an existing account without a username gives it one too.
+
+`GET /username/available?username=` answers `{available, message}` without login, up to 60 times a minute per IP.
+
+## Dummy users
+
+`npm run seed` adds 12 developer profiles to a local database, such as `asha@devmeet.test` (username `asha`), all with the password `Dummy@1234`, and prints the logins. `asha` and `ravi` are connected and have a short chat, and `asha` has 3 pending requests. Running it again adds no duplicates and leaves other accounts alone; if a real user has one of the usernames, the dummy gets a variant such as `asha_dev`.
+
+`npm run seed:clean` removes the `@devmeet.test` users, and the requests and messages involving them.
+
+Both refuse to run when `NODE_ENV` is `production` or `DB_CONNECTION_STRING` doesn't point at `localhost`, `127.0.0.1` or `[::1]`.
+
+## Email verification
+
+Verification is **on hold** by default, and switched on with `REQUIRE_EMAIL_VERIFICATION=true`.
+
+While it is off, signup stores the account as unverified but sends no email, the account can log in and is treated like any other, no signup replaces an existing account, and `POST /verify-email/resend` sends nothing. Accounts created then have to use the resend endpoint to get a link if verification is switched on later. Note that [Google login](#continue-with-google) still treats them as unverified: it takes such an account over and removes its password.
+
+While it is on, the rest of this section applies.
+
+New accounts created with a password must verify their email address before they can log in (`403` until then). Signup sends a link that is valid for 24 hours. Opening it shows a button, and pressing the button verifies the account, so mail scanners that follow links don't. The email is sent in the background: a mail failure is logged, signup still succeeds, and the user can request a new link.
+
+Unverified users are left out of the feed and can't be sent requests. Once an unverified account's link has expired, a new signup for that inbox replaces it. Accounts created before verification was added count as verified.
+
+## Continue with Google
+
+The frontend gets an ID token from Google Identity Services and posts it to `POST /auth/google` as `{credential}`. The server verifies it and answers like `/login`: the same cookie and user. No client secret or redirect is needed.
+
+- A returning Google user is logged in, even if their Google email has changed.
+- Otherwise the address must be a Gmail or Google Workspace one (`403` if not; sign up with email and password instead).
+- An existing account for that inbox is linked and keeps its password. If it never verified its email, the Google user takes it over and the old password stops working.
+- Without an account, one is created with no password. `PATCH /profile/password` sets one.
+- `409` when the account can't be linked: several accounts share the inbox, or it belongs to another Google account.
+
+Each IP can call the endpoint 60 times per 15 minutes.
+
+### Google Cloud setup
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create or pick a project and fill in the OAuth consent screen if asked.
+2. Under Credentials, create an OAuth client ID of type **Web application**.
+3. Add the frontend's URLs as **Authorized JavaScript origins** (for local development both `http://localhost` and `http://localhost:5173`).
+4. Use that client ID in the frontend and as `GOOGLE_CLIENT_ID` here.
+
+### Frontend example
+
+```html
+<div id="google-button"></div>
+<script>
+  function initGoogle() {
+    google.accounts.id.initialize({
+      client_id: "YOUR_CLIENT_ID.apps.googleusercontent.com",
+      callback: async ({ credential }) => {
+        const res = await fetch("http://localhost:7777/auth/google", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ credential })
+        });
+        if (res.ok) console.log("Logged in", await res.json());
+        else console.error(await res.text());
+      }
+    });
+    google.accounts.id.renderButton(document.getElementById("google-button"), { text: "continue_with" });
+  }
+</script>
+<script src="https://accounts.google.com/gsi/client" async onload="initGoogle()"></script>
+```
 
 ## Scripts
 
@@ -28,6 +114,8 @@ npm run dev
 | --- | --- |
 | `npm start` | Run the server |
 | `npm run dev` | Run with auto-reload |
+| `npm run seed` | Add [dummy users](#dummy-users) to a local database |
+| `npm run seed:clean` | Remove the dummy users |
 | `npm test` | Run the tests against an in-memory MongoDB (downloads a MongoDB binary on first run) |
 
 ## Endpoints
@@ -37,11 +125,16 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | GET | `/` | | Welcome message |
-| POST | `/signup` | | `{firstName, lastName, emailId, password}` |
-| POST | `/login` | | `{emailId, password}` |
+| POST | `/signup` | | `{firstName, lastName, username, emailId, password}`. Answers `{message, verificationRequired}` |
+| POST | `/login` | | `{emailId, password}`. With verification on, an unverified account gets `403` `{message, code: "EMAIL_NOT_VERIFIED"}` |
+| GET | `/username/available?username=` | | `{available, message}` |
+| GET | `/verify-email?token=` | | Page with the "Verify my email" button |
+| POST | `/verify-email?token=` | | Verify the account. The link works once |
+| POST | `/verify-email/resend` | | `{emailId}`. New link; the old one stops working. At most one a minute per account and 10 requests an hour per IP |
+| POST | `/auth/google` | | `{credential}`. [Log in or sign up with Google](#continue-with-google) |
 | POST | `/logout` | | Clear the cookie |
 | GET | `/profile/view` | Yes | Your profile |
-| PATCH | `/profile/edit` | Yes | Any of `firstName`, `lastName`, `age`, `gender`, `about`, `skills`, `photoUrl` |
+| PATCH | `/profile/edit` | Yes | Any of `firstName`, `lastName`, `username`, `age`, `gender`, `about`, `skills`, `photoUrl` |
 | PATCH | `/profile/password` | Yes | `{password}` (must be strong) |
 | POST | `/request/send/:status/:toUserId` | Yes | `status`: `interested` or `ignored` |
 | POST | `/request/review/:status/:requestId` | Yes | `status`: `accepted` or `rejected` |

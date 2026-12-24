@@ -3,6 +3,7 @@ const requestRouter = express.Router()
 const User = require("../models/user")
 const { UserAuth } = require("../middlewares/auth")
 const ConnectionRequest = require("../models/connectionRequest")
+const { isVerificationRequired } = require("../utils/verification")
 
 requestRouter.post("/request/send/:status/:toUserId",
     UserAuth,
@@ -19,7 +20,8 @@ requestRouter.post("/request/send/:status/:toUserId",
                 return res.status(400).send("Invalid status type " + status)
             }
             const toUser = await User.findById(toUserId)
-            if (!toUser) {
+            // unverified users are treated like nonexistent ones
+            if (!toUser || (isVerificationRequired() && toUser.emailVerified === false)) {
                 return res.status(404).json({
                     message: "User does not exists"
                 })

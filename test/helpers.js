@@ -1,6 +1,19 @@
 // set before the app is loaded, so that nothing is taken from a local .env
 process.env.JWT_SECRET = "test-secret";
 process.env.NODE_ENV = "test";
+// empty, so that a key in a local .env can never send real mail
+process.env.RESEND_API_KEY = "";
+process.env.EMAIL_FROM = "";
+process.env.FRONTEND_URL = "http://localhost:5173";
+process.env.APP_URL = "";
+process.env.PORT = "";
+// high, because the other tests create many users from one address
+process.env.SIGNUP_LIMIT = "1000";
+// on, so that the verification tests run. The tests for "off" change it themselves
+process.env.REQUIRE_EMAIL_VERIFICATION = "true";
+process.env.TRUST_PROXY = "";
+// fake, so that a client id in a local .env is never used
+process.env.GOOGLE_CLIENT_ID = "test-client-id.apps.googleusercontent.com";
 
 const { before, after, beforeEach } = require("node:test");
 const mongoose = require("mongoose");
@@ -27,13 +40,24 @@ const useDatabase = () => {
     });
 }
 
-// sign up and log in, returning an agent that keeps the cookie
+// mark a signed up user as verified, without going through the email link
+const verifyUser = (emailId) => mongoose.model("User").updateOne(
+    { emailId },
+    { $set: { emailVerified: true }, $unset: { verifyTokenHash: 1, verifyTokenExpires: 1, verifyEmailSentAt: 1 } }
+);
+
+let usernames = 0;
+// a username that no other signup of this test file has
+const uniqueUsername = () => "user" + ++usernames;
+
+// sign up, verify and log in, returning an agent that keeps the cookie
 const createUser = async (name) => {
     const agent = request.agent(app);
     const emailId = name.toLowerCase() + "@example.com";
     await agent.post("/signup")
-        .send({ firstName: name, lastName: "Test", emailId, password: PASSWORD })
+        .send({ firstName: name, lastName: "Test", username: name.toLowerCase() + "_user", emailId, password: PASSWORD })
         .expect(200);
+    await verifyUser(emailId);
     const res = await agent.post("/login").send({ emailId, password: PASSWORD }).expect(200);
     return { agent, id: res.body._id, emailId };
 }
@@ -43,4 +67,4 @@ const connect = async (sender, receiver) => {
     await receiver.agent.post("/request/review/accepted/" + sent.body.data._id).expect(200);
 }
 
-module.exports = { app, request, PASSWORD, useDatabase, createUser, connect }
+module.exports = { app, request, PASSWORD, useDatabase, uniqueUsername, createUser, verifyUser, connect }

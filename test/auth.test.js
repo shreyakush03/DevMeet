@@ -2,13 +2,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
-const { app, request, PASSWORD, useDatabase, createUser } = require("./helpers");
+const { app, request, PASSWORD, useDatabase, uniqueUsername, createUser, verifyUser } = require("./helpers");
 const User = require("../src/models/user");
 
 useDatabase();
 
 const signup = (body) => request(app).post("/signup")
-    .send({ firstName: "Al", lastName: "Test", emailId: "al@example.com", password: PASSWORD, ...body });
+    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId: "al@example.com", password: PASSWORD, ...body });
 
 test("signup stores a hash, and duplicate emails are rejected", async () => {
     await signup().expect(200);
@@ -35,6 +35,7 @@ test("the password is not echoed in the validation error", async () => {
 
 test("login sets the cookie and does not return the password", async () => {
     await signup().expect(200);
+    await verifyUser("al@example.com");
     const res = await request(app).post("/login")
         .send({ emailId: "  AL@Example.com ", password: PASSWORD }).expect(200);
     assert.equal(res.body.emailId, "al@example.com");
@@ -53,6 +54,7 @@ test("login sets the cookie and does not return the password", async () => {
 
 test("production cookies are Secure and SameSite=None, on login and logout", async (t) => {
     await signup().expect(200);
+    await verifyUser("al@example.com");
     process.env.NODE_ENV = "production";
     t.after(() => { process.env.NODE_ENV = "test"; });
 
@@ -71,6 +73,7 @@ test("production cookies are Secure and SameSite=None, on login and logout", asy
 
 test("bad credentials and query objects get the same generic 404", async () => {
     await signup().expect(200);
+    await verifyUser("al@example.com");
     const bodies = [
         { emailId: "nobody@example.com", password: PASSWORD },
         { emailId: "al@example.com", password: "Wr0ng!Pass1" },

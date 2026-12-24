@@ -5,6 +5,12 @@ const cors = require("cors");
 
 const app = express();
 
+// number of proxies in front of the server, so that req.ip is the client's address
+const proxyHops = Number(process.env.TRUST_PROXY);
+if (Number.isInteger(proxyHops) && proxyHops > 0) {
+    app.set("trust proxy", proxyHops);
+}
+
 app.use(
     cors({
         origin: process.env.FRONTEND_URL,
@@ -20,24 +26,40 @@ const profileRouter = require("./routes/profile");
 const requestRouter = require("./routes/request");
 const userRouter = require("./routes/user");
 const chatRouter = require("./routes/chat");
+const usernameRouter = require("./routes/username");
+const verifyRouter = require("./routes/verify");
+const googleRouter = require("./routes/google");
 
 app.get("/", (req, res) => {
     res.send("Welcome to DevTinder API Server!");
 });
 
 app.use("/", authRouter);
+app.use("/", verifyRouter);
+app.use("/", googleRouter);
 app.use("/", profileRouter);
 app.use("/", requestRouter);
 app.use("/", userRouter);
 app.use("/", chatRouter);
+app.use("/", usernameRouter);
 
 const connectDb = require("./config/database");
+const { isVerificationRequired } = require("./utils/verification");
 
 // only start the server when run directly, so that tests can import the app
 if (require.main === module) {
     if (!process.env.JWT_SECRET) {
         console.error("Missing required environment variable JWT_SECRET. Set it in your .env file.");
         process.exit(1);
+    }
+
+    // without working verification email no new user could log in
+    if (process.env.NODE_ENV === "production" && isVerificationRequired()) {
+        const missing = ["RESEND_API_KEY", "EMAIL_FROM", "APP_URL"].filter((name) => !process.env[name]);
+        if (missing.length) {
+            console.error("Missing required environment variables in production: " + missing.join(", "));
+            process.exit(1);
+        }
     }
 
     connectDb()

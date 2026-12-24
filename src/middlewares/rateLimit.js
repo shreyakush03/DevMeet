@@ -1,0 +1,89 @@
+const { rateLimit, MemoryStore } = require("express-rate-limit")
+
+const DEFAULT_SIGNUP_LIMIT = 5
+// outside production, so that dummy accounts can be signed up by hand
+const DEVELOPMENT_SIGNUP_LIMIT = 100
+
+const getSignupLimit = () => {
+    const limit = Number(process.env.SIGNUP_LIMIT)
+    if (Number.isInteger(limit) && limit > 0) {
+        return limit
+    }
+    return process.env.NODE_ENV === "production" ? DEFAULT_SIGNUP_LIMIT : DEVELOPMENT_SIGNUP_LIMIT
+}
+
+// counts live in memory: reset on restart and not shared between instances
+const signupStore = new MemoryStore()
+
+const countSignups = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: getSignupLimit,
+    store: signupStore,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).type("text").send("ERROR : Too many accounts created. Please try again later")
+    }
+})
+
+// Every request is counted up front, so concurrent ones can't exceed the limit,
+// and an error response gives its slot back. The library's skipFailedRequests is
+// not used: it also refunds a client that disconnects while its account is still
+// being created, which would get around the limit.
+const refundFailed = (req, res, next) => {
+    res.once("finish", () => {
+        if (res.statusCode >= 400 && req.rateLimit) {
+            signupStore.decrement(req.rateLimit.key)
+        }
+    })
+    next()
+}
+
+const signupLimiter = [refundFailed, countSignups]
+
+const resendStore = new MemoryStore()
+
+// every request counts: they all get the same answer, whether mail is sent or not
+const resendLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 10,
+    store: resendStore,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).type("text").send("ERROR : Too many requests. Please try again later")
+    }
+})
+
+const googleStore = new MemoryStore()
+
+const googleLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 60,
+    store: googleStore,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).type("text").send("ERROR : Too many requests. Please try again later")
+    }
+})
+
+const usernameStore = new MemoryStore()
+
+const usernameLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 60,
+    store: usernameStore,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).type("text").send("ERROR : Too many requests. Please try again later")
+    }
+})
+
+module.exports = {
+    signupLimiter, signupStore,
+    resendLimiter, resendStore,
+    googleLimiter, googleStore,
+    usernameLimiter, usernameStore
+}
