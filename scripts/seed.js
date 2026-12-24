@@ -5,6 +5,7 @@ const mongoose = require("mongoose")
 const User = require("../src/models/user")
 const ConnectionRequest = require("../src/models/connectionRequest")
 const Message = require("../src/models/message")
+const Project = require("../src/models/project")
 const { isUsernameClash } = require("../src/utils/username")
 
 // .test is reserved, so no real mailbox can have these addresses
@@ -29,6 +30,16 @@ const DUMMY_USERS = [
     profile("zoya", "Zoya", "Ali", 23, "female", "Designer turned developer", ["Figma", "Svelte", "JavaScript"]),
     profile("dev", "Dev", "Patel", 30, "male", "Security engineer. I read your headers", ["Go", "OWASP", "Burp Suite"]),
     profile("noor", "Noor", "Fatima", 29, "others", "ML engineer putting models into production", ["PyTorch", "FastAPI", "Docker"])
+]
+
+// asha sees ravi's as a connection and those of public accounts, but not meera's
+const DUMMY_PROJECTS = [
+    { owner: "meera", title: "Mess Menu Predictor", description: "Guesses tomorrow's hostel lunch from two years of menus.", techStack: ["Python", "Pandas"] },
+    { owner: "asha", title: "Contrast Buddy", description: "Checks a page's colours for readability and suggests the nearest accessible ones.", techStack: ["React", "TypeScript"] },
+    { owner: "ravi", title: "QueryLens", description: "Explains slow MongoDB queries in plain words and suggests an index.", techStack: ["Node.js", "MongoDB"] },
+    { owner: "kabir", isPublic: true, title: "tinyshell", description: "A small Unix shell with pipes and job control, written to learn how shells work.", techStack: ["Rust", "Linux"] },
+    { owner: "sam", isPublic: true, title: "Lantern Cave", description: "A short puzzle game where light is the only tool you have.", techStack: ["Unity", "C#", "Blender"] },
+    { owner: "zoya", isPublic: true, title: "Palette Pocket", description: "Turns a photo into a colour palette and exports it to CSS or Figma.", techStack: ["Svelte", "Figma"] }
 ]
 
 const PENDING_FOR_ASHA = ["meera", "arjun", "priya"]
@@ -108,6 +119,17 @@ const seed = async () => {
         }
     }
 
+    for (const { owner, isPublic, ...project } of DUMMY_PROJECTS) {
+        const ownerId = users[owner]._id
+        if (await Project.exists({ ownerId })) {
+            continue
+        }
+        await Project.create({ ...project, ownerId })
+        if (isPublic) {
+            await User.updateOne({ _id: ownerId }, { isPublic })
+        }
+    }
+
     return DUMMY_USERS.map(({ username }) => ({
         emailId: users[username].emailId,
         username: users[username].username
@@ -124,6 +146,7 @@ const cleanSeed = async () => {
     // the users last, so that an interrupted run can be repeated
     await ConnectionRequest.deleteMany(involved)
     await Message.deleteMany(involved)
+    await Project.deleteMany({ ownerId: { $in: ids } })
     await User.deleteMany({ _id: { $in: ids } })
     return ids.length
 }

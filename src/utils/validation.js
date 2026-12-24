@@ -19,7 +19,7 @@ const ValidateSignupData = (req) => {
 }
 
 const ValidateEditProfileData = (req) => {
-   const allowedEditFields = ["firstName", "lastName", "username", "age", "gender", "about", "skills", "photoUrl"]
+   const allowedEditFields = ["firstName", "lastName", "username", "age", "gender", "about", "skills", "photoUrl", "isPublic"]
 
    if (!req.body) {
       return false;

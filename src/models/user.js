@@ -97,6 +97,11 @@ const UserSchema = mongoose.Schema(
         },
         skills: {
             type: [String]
+        },
+        // anyone can see the projects of a public account, otherwise only connections can
+        isPublic: {
+            type: Boolean,
+            default: false
         }
     },
     {
@@ -118,6 +123,7 @@ const UserSchema = mongoose.Schema(
 
 UserSchema.index({firstName:1});
 UserSchema.index({gender:1})
+UserSchema.index({isPublic:1}, {partialFilterExpression: {isPublic: true}})
 // partial, so that users without a username don't collide
 UserSchema.index({username:1}, {unique: true, partialFilterExpression: {username: {$type: "string"}}})
 // only documents with a key are indexed, so older duplicate accounts don't stop the build

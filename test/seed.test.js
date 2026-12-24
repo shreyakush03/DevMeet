@@ -9,13 +9,14 @@ const { app, request, useDatabase, createUser, connect } = require("./helpers");
 const User = require("../src/models/user");
 const ConnectionRequest = require("../src/models/connectionRequest");
 const Message = require("../src/models/message");
+const Project = require("../src/models/project");
 const { seed, cleanSeed, getRefusalReason, DUMMY_USERS, PASSWORD } = require("../scripts/seed");
 
 useDatabase();
 
-const snapshot = () => Promise.all([User, ConnectionRequest, Message].map((model) =>
+const snapshot = () => Promise.all([User, ConnectionRequest, Message, Project].map((model) =>
     model.find().sort({ _id: 1 }).lean()));
-const counts = () => Promise.all([User, ConnectionRequest, Message].map((model) => model.countDocuments()));
+const counts = () => Promise.all([User, ConnectionRequest, Message, Project].map((model) => model.countDocuments()));
 
 const loginAs = async (name) => {
     const agent = request.agent(app);
@@ -26,7 +27,7 @@ const loginAs = async (name) => {
 test("seeding gives working logins with a match, a chat and pending requests", async () => {
     const logins = await seed();
     assert.equal(logins.length, 12);
-    assert.deepEqual(await counts(), [12, 4, 4]);
+    assert.deepEqual(await counts(), [12, 4, 4, 6]);
     for (const user of await User.find().lean()) {
         assert.equal(user.emailVerified, true);
         assert.equal(user.emailKey, user.emailId);
@@ -45,6 +46,8 @@ test("seeding gives working logins with a match, a chat and pending requests", a
     const chat = await ravi.agent.get("/chat/" + asha.id).expect(200);
     assert.equal(chat.body.data.length, 4);
     assert.equal(chat.body.data[0].fromUserId, ravi.id);
+    const projects = await asha.agent.get("/feed/projects").expect(200);
+    assert.deepEqual(projects.body.data.map((p) => p.owner.username), ["zoya", "sam", "kabir", "ravi"]);
 });
 
 test("seeding again adds nothing, and cleaning leaves real accounts alone", async () => {
@@ -54,6 +57,7 @@ test("seeding again adds nothing, and cleaning leaves real accounts alone", asyn
     await User.updateOne({ _id: real.id }, { username: "asha" });
     await connect(real, other);
     await real.agent.post("/chat/" + other.id).send({ text: "keep me" }).expect(201);
+    await real.agent.post("/projects").send({ title: "Keep", description: "me" }).expect(201);
     const realData = await snapshot();
     const assertRealKept = async () => {
         const now = await snapshot();
@@ -149,11 +153,11 @@ test("the script seeds and cleans, printing the logins and never the URI", { tim
     assert.equal(seeded.code, 0, seeded.output);
     assert.match(seeded.output, /password Dummy@1234/);
     assert.match(seeded.output, /asha@devmeet\.test {2}\(asha\)/);
-    assert.deepEqual(await counts(), [12, 4, 4]);
+    assert.deepEqual(await counts(), [12, 4, 4, 6]);
 
     const cleaned = await run(t, env, "--clean");
     assert.equal(cleaned.code, 0, cleaned.output);
     assert.match(cleaned.output, /Removed 12 dummy users/);
-    assert.deepEqual(await counts(), [0, 0, 0]);
+    assert.deepEqual(await counts(), [0, 0, 0, 0]);
     assert.doesNotMatch(seeded.output + cleaned.output, /mongodb/);
 });
