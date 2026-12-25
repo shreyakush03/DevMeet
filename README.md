@@ -166,14 +166,15 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | DELETE | `/projects/:projectId` | Yes | Delete your project |
 | POST | `/sprints` | Yes | `{userId, goal, durationDays, tasks: [{text, assignee}]}`, `assignee` being `me` or `partner`. Invite a connection to a [sprint](#trial-sprints) |
 | GET | `/sprints?limit=&before=` | Yes | Your sprints, newest first. `limit` 1-50 (default 20). Pass `nextCursor` as `before` for older ones |
-| GET | `/sprints/invitations` | Yes | `{data, total}`: the newest 10 invitations waiting for your answer, and how many there are |
 | GET | `/sprints/:id` | Yes | One of your sprints |
 | POST | `/sprints/:id/accept` | Yes | Invitee only: start the sprint |
 | POST | `/sprints/:id/decline` | Yes | Invitee only |
 | POST | `/sprints/:id/cancel` | Yes | Inviter only, before it is answered |
+| POST | `/sprints/:id/seen` | Yes | Inviter only: clear the notification about the answer |
 | POST | `/sprints/:id/leave` | Yes | Leave an active sprint |
 | PATCH | `/sprints/:id/tasks/:taskId` | Yes | `{done}`. Your own tasks only |
 | POST | `/sprints/:id/check-ins` | Yes | `{text}` (up to 500 characters), once per UTC day |
 | POST | `/sprints/:id/ship` | Yes | `{resultUrl?}`. Confirm it shipped; it is `shipped` once both have |
+| GET | `/notifications` | Yes | `{data, total}`: the newest 10 sprint invitations and connection requests waiting for you, and unseen answers to your invitations. `type` is `sprintInvitation`, `connectionRequest`, `sprintAccepted` or `sprintDeclined`, and `_id` is that of the sprint or request |
 | POST | `/chat/:userId` | Yes | `{text}` (up to 2000 characters). Matches only |
 | GET | `/chat/:userId?limit=&before=` | Yes | Messages, oldest to newest. `limit` 1-50 (default 20). Pass `nextCursor` as `before` for older ones |

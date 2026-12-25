@@ -9,7 +9,6 @@ const ConnectionRequest = require("../models/connectionRequest")
 const { DAY_MS, DURATIONS, OPEN_STATUSES, MIN_TASKS, MAX_TASKS, MAX_GOAL, MAX_TASK_TEXT, MAX_CHECK_IN, isLink } = Sprint
 const PARTNER_SAFE_DATA = "firstName lastName username photoUrl"
 const MAX_PENDING_INVITES = 10
-const MAX_LISTED_INVITATIONS = 10
 const OPEN_MESSAGE = "You already have an open sprint with this person"
 const CAP_MESSAGE = `You can have at most ${MAX_PENDING_INVITES} unanswered invitations. Cancel one first`
 
@@ -53,6 +52,7 @@ const serialize = (sprint, userId) => {
         confirmedByMe: sprint.shippedBy.some(isMe),
         confirmedByPartner: sprint.shippedBy.some((id) => !isMe(id)),
         resultUrl: sprint.resultUrl ?? null,
+        hasUnseenAnswer: isInviter && Boolean(sprint.unseenAnswerAt),
         createdAt: sprint.createdAt
     }
 }
@@ -209,18 +209,6 @@ sprintRouter.get("/sprints", UserAuth, handle(async (req, res) => {
     })
 }))
 
-// For notifications: those waiting for the user's answer, so they need no "read" state.
-// Before /sprints/:id, which would match it too
-sprintRouter.get("/sprints/invitations", UserAuth, handle(async (req, res) => {
-    const userId = req.user._id
-    const filter = { inviteeId: userId, status: "invited" }
-    const [sprints, total] = await Promise.all([
-        populateMembers(Sprint.find(filter).sort({ _id: -1 }).limit(MAX_LISTED_INVITATIONS)),
-        Sprint.countDocuments(filter)
-    ])
-    res.json({ data: sprints.map((sprint) => serialize(sprint, userId)), total })
-}))
-
 sprintRouter.get("/sprints/:id", UserAuth, withSprint(async (req, res, id, userId) => {
     const data = await load(id, userId)
     if (!data) {
@@ -234,15 +222,28 @@ sprintRouter.post("/sprints/:id/accept", UserAuth, withSprint(async (req, res, i
     const now = Date.now()
     await change(res, {
         id, userId, who: "inviteeId", status: "invited", message: "Sprint started",
-        update: { status: "active", startsAt: new Date(now), endsAt: new Date(now + (found?.durationDays || 0) * DAY_MS) }
+        update: {
+            status: "active", startsAt: new Date(now), endsAt: new Date(now + (found?.durationDays || 0) * DAY_MS),
+            unseenAnswerAt: new Date(now)
+        }
     })
 }))
 
 sprintRouter.post("/sprints/:id/decline", UserAuth, withSprint(async (req, res, id, userId) => {
+    const now = new Date()
     await change(res, {
         id, userId, who: "inviteeId", status: "invited", message: "Invitation declined",
-        update: { status: "declined", finishedAt: new Date() }
+        update: { status: "declined", finishedAt: now, unseenAnswerAt: now }
     })
+}))
+
+// the inviter has seen the answer, so it is no longer a notification
+sprintRouter.post("/sprints/:id/seen", UserAuth, withSprint(async (req, res, id, userId) => {
+    const { matchedCount } = await Sprint.updateOne({ _id: id, inviterId: userId }, { $unset: { unseenAnswerAt: 1 } })
+    if (!matchedCount) {
+        return notFound(res)
+    }
+    res.json({ message: "Marked as seen" })
 }))
 
 sprintRouter.post("/sprints/:id/cancel", UserAuth, withSprint(async (req, res, id, userId) => {

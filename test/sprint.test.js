@@ -99,7 +99,7 @@ test("responses have no private fields", async () => {
     await act(al, sprint, "check-ins", { text: "hi" }).expect(200);
     const one = await view(al, sprint);
     assert.deepEqual(Object.keys(one).sort(), ["_id", "checkIns", "confirmedByMe", "confirmedByPartner", "createdAt",
-        "durationDays", "endsAt", "finishedAt", "goal", "isInviter", "leftByMe", "partner", "resultUrl", "startsAt",
+        "durationDays", "endsAt", "finishedAt", "goal", "hasUnseenAnswer", "isInviter", "leftByMe", "partner", "resultUrl", "startsAt",
         "status", "tasks"]);
     assert.deepEqual(Object.keys(one.partner).sort(), ["_id", "firstName", "lastName", "username"]);
     assert.deepEqual(Object.keys(one.tasks[0]).sort(), ["_id", "done", "isMine", "text"]);
@@ -491,43 +491,6 @@ test("each user can send 30 invitations an hour", async () => {
     const res = await al.agent.post("/sprints").send(body(bo)).expect(429);
     assert.ok(res.body.message);
     await bo.agent.post("/sprints").send(body(al)).expect(201);
-});
-
-test("invitations are listed for the invitee until they are answered", async () => {
-    const [al, bo] = await pair();
-    const cy = await createUser("Cy");
-    await connect(cy, bo);
-    const invitations = async (user) => (await user.agent.get("/sprints/invitations").expect(200)).body;
-    assert.deepEqual(await invitations(bo), { data: [], total: 0 });
-
-    const first = await invite(al, bo);
-    const second = await invite(cy, bo);
-    const listed = await invitations(bo);
-    assert.equal(listed.total, 2);
-    assert.deepEqual(listed.data.map((s) => s._id), [second._id, first._id]);
-    assert.deepEqual(listed.data.map((s) => s.partner.firstName), ["Cy", "Al"]);
-    assert.doesNotMatch(JSON.stringify(listed), /example\.com|password/);
-    // not for the one who sent it
-    assert.equal((await invitations(al)).total, 0);
-
-    await act(bo, first, "accept").expect(200);
-    assert.deepEqual((await invitations(bo)).data.map((s) => s._id), [second._id]);
-    await act(cy, second, "cancel").expect(200);
-    assert.deepEqual(await invitations(bo), { data: [], total: 0 });
-
-    // the list is capped, the total is not
-    await Sprint.insertMany(Array.from({ length: 12 }, () => {
-        const inviterId = new Sprint()._id;
-        return {
-            inviterId, inviteeId: bo.id, pairKey: Sprint.getPairKey(inviterId, bo.id), goal: "x", durationDays: 3,
-            tasks: [{ text: "a", ownerId: inviterId }, { text: "b", ownerId: bo.id }]
-        };
-    }));
-    const many = await invitations(bo);
-    assert.deepEqual([many.data.length, many.total], [10, 12]);
-    assert.equal(many.data[0].partner, null);
-
-    await request(app).get("/sprints/invitations").expect(401);
 });
 
 test("sprints need a login", async () => {

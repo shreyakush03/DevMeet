@@ -26,6 +26,8 @@ const connectionRequestSchema = new mongoose.Schema({
 
 
 connectionRequestSchema.index({ fromUserId: 1, toUserId: 1 })
+// requests waiting for a user, which notifications ask for often
+connectionRequestSchema.index({ toUserId: 1, status: 1, _id: -1 })
 
 connectionRequestSchema.pre("save", function () {
     const connectionRequest = this;

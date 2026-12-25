@@ -56,6 +56,8 @@ const sprintSchema = new mongoose.Schema({
     endsAt: Date,
     finishedAt: Date,
     leftBy: userRef,
+    // when the invitee answered. Removed once the inviter has seen it
+    unseenAnswerAt: Date,
     // who has confirmed that it shipped
     shippedBy: [userRef],
     resultUrl: {
@@ -72,6 +74,8 @@ sprintSchema.index({ pairKey: 1 }, { unique: true, partialFilterExpression: { st
 // a member's sprints, newest first
 sprintSchema.index({ inviterId: 1, _id: -1 })
 sprintSchema.index({ inviteeId: 1, _id: -1 })
+// notifications for the inviter
+sprintSchema.index({ inviterId: 1, unseenAnswerAt: -1 }, { partialFilterExpression: { unseenAnswerAt: { $exists: true } } })
 // track records, expiry and the invitation cap
 sprintSchema.index({ inviterId: 1, status: 1 })
 sprintSchema.index({ inviteeId: 1, status: 1 })
