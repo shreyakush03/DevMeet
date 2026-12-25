@@ -1,4 +1,5 @@
 const crypto = require("crypto")
+const { NOT_SUSPENDED_FILTER } = require("./visibility")
 
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000
 const RESEND_COOLDOWN_MS = 60 * 1000
@@ -29,10 +30,12 @@ const createVerification = () => {
     }
 }
 
-// unverified accounts whose link can no longer be used. Legacy users have no emailVerified
+// unverified accounts whose link can no longer be used. Legacy users have no emailVerified.
+// A suspended one stays, so that signing up again can't replace it
 const getExpiredSignupFilter = () => ({
     emailVerified: false,
-    verifyTokenExpires: { $lte: new Date() }
+    verifyTokenExpires: { $lte: new Date() },
+    ...NOT_SUSPENDED_FILTER
 })
 
 module.exports = {

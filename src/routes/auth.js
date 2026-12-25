@@ -9,6 +9,7 @@ const { signupLimiter } = require("../middlewares/rateLimit")
 const { getSameInboxFilter } = require("../utils/emailKey")
 const { isVerificationRequired, createVerification, getExpiredSignupFilter } = require("../utils/verification")
 const { USERNAME_TAKEN_MESSAGE, normalizeUsername, isUsernameClash } = require("../utils/username")
+const { ACCOUNT_SUSPENDED } = require("../utils/visibility")
 
 const DUPLICATE_USER_MESSAGE = "ERROR : An account with this emailId already exists"
 
@@ -98,6 +99,9 @@ authRouter.post("/login", async (req, res) => {
 
         if (isPasswordValid) {
             // told only after the password matched, so it reveals nothing to others
+            if (user.suspendedAt) {
+                return res.status(403).json(ACCOUNT_SUSPENDED)
+            }
             if (isVerificationRequired() && user.emailVerified === false) {
                 return res.status(403).json({ message: "Please verify your email first", code: "EMAIL_NOT_VERIFIED" })
             }

@@ -1,6 +1,7 @@
 const User = require("../models/user");
 const jwt = require("jsonwebtoken")
 const { getAgeRefusal } = require("../utils/age")
+const { ACCOUNT_SUSPENDED } = require("../utils/visibility")
 
 const authenticate = async (req, res, next) => {
     try {
@@ -21,6 +22,10 @@ const authenticate = async (req, res, next) => {
         const user = await User.findById(_id)
         if (!user) {
             return res.status(401).send("Error : User not found")
+        }
+        // before the session check, so that a client with an old cookie learns why
+        if (user.suspendedAt) {
+            return res.status(401).json(ACCOUNT_SUSPENDED)
         }
         // tokens issued before the password changed no longer count
         if ((decodeData.sessionVersion || 0) !== (user.sessionVersion || 0)) {

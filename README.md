@@ -75,6 +75,28 @@ Reports are read on the server with `npm run reports`, which lists the open ones
 
 These endpoints answer errors as `{message}`: `400` for an invalid request (`Invalid userId`, blocking or reporting yourself), `404` `User not found` or `Connection not found`, `429` over the report limit and `500` `Please try again later`.
 
+## Suspending accounts
+
+The owner of the app suspends someone on the server, usually after reading `npm run reports`. There is no admin page or endpoint.
+
+| Command | What it does |
+| --- | --- |
+| `npm run suspend -- <username or user id>` | Suspend an account. A leading `@` and the case of a username don't matter; 24 hex digits are taken as an id |
+| `npm run suspend -- --undo <username or user id>` | Lift the suspension |
+| `npm run suspend -- --list` | List suspended accounts: username, id and date |
+
+Like `npm run reports`, it works on whichever database `DB_CONNECTION_STRING` names and prints no email addresses.
+
+Suspending ends every session and any password reset link, cancels the person's open sprints (which counts against nobody's track record) and closes the open reports against them. Running it again keeps the first date and repeats the cleanup. Undoing it brings back everything else, but sessions stay ended, reports closed and sprints cancelled.
+
+A suspended user can't get in:
+
+- `POST /login` answers `403` `{message: "This account has been suspended", code: "ACCOUNT_SUSPENDED"}`, only after the right password. `POST /auth/google` answers the same and leaves the account as it is.
+- Every endpoint that needs a login answers `401` with that body.
+- `POST /password/forgot` and `POST /password/reset` answer as usual, but no link is mailed and an earlier one doesn't work. A new signup for the inbox is refused. Verifying the email lifts nothing.
+
+To others a suspended user is hidden in the places where [users under 18](#adults-only-18) are, with the same answers. Nothing is deleted. `GET /blocks` still lists them, and they can still be reported.
+
 ## Usernames
 
 Signup requires a unique `username`: 3-20 letters, numbers or `_`, starting with a letter. It is stored in lowercase, so it is unique regardless of case. `admin`, `root`, `support`, `devmeet`, `api`, `null`, `undefined` and `me` are reserved and reported as taken.
@@ -222,22 +244,23 @@ Each IP can call the endpoint 60 times per 15 minutes.
 | `npm run seed` | Add [dummy users](#dummy-users) to a local database |
 | `npm run seed:clean` | Remove the dummy users |
 | `npm run reports` | List open [reports](#block-report-and-unmatch); `-- --close <id>` closes one |
+| `npm run suspend -- <username or id>` | [Suspend an account](#suspending-accounts); `--undo` lifts it, `--list` lists them |
 | `npm test` | Run the tests against an in-memory MongoDB (downloads a MongoDB binary on first run) |
 
 ## Endpoints
 
-Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked "Auth" need it.
+Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked "Auth" need it, and answer `401` to a [suspended account](#suspending-accounts).
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | GET | `/` | | Welcome message |
 | POST | `/signup` | | `{firstName, lastName, username, emailId, password, age}`, [18 or older](#adults-only-18). Answers `{message, verificationRequired}` |
-| POST | `/login` | | `{emailId, password}`. With verification on, an unverified account gets `403` `{message, code: "EMAIL_NOT_VERIFIED"}` |
+| POST | `/login` | | `{emailId, password}`. With verification on, an unverified account gets `403` `{message, code: "EMAIL_NOT_VERIFIED"}`. A [suspended](#suspending-accounts) one gets `403` `ACCOUNT_SUSPENDED` |
 | GET | `/username/available?username=` | | `{available, message}` |
 | GET | `/verify-email?token=` | | Page with the "Verify my email" button |
 | POST | `/verify-email?token=` | | Verify the account. The link works once |
 | POST | `/verify-email/resend` | | `{emailId}`. New link; the old one stops working. At most one a minute per account and 10 requests an hour per IP |
-| POST | `/auth/google` | | `{credential}`. [Log in or sign up with Google](#continue-with-google) |
+| POST | `/auth/google` | | `{credential}`. [Log in or sign up with Google](#continue-with-google). `403` `ACCOUNT_SUSPENDED` for a [suspended](#suspending-accounts) account |
 | POST | `/password/forgot` | | `{emailId}`. Mail a link to [reset the password](#forgot-password) |
 | POST | `/password/reset` | | `{token, newPassword}`. [Set a new password](#forgot-password) with the mailed token |
 | POST | `/logout` | | Clear the cookie |

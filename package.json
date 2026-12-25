@@ -24,6 +24,7 @@
     "seed": "node scripts/seed.js",
     "seed:clean": "node scripts/seed.js --clean",
     "reports": "node scripts/reports.js",
+    "suspend": "node scripts/suspend.js",
     "test": "node --test --test-concurrency=5 test/*.test.js"
   },
   "dependencies": {

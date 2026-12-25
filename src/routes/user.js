@@ -7,10 +7,13 @@ const ConnectionRequest = require("../models/connectionRequest")
 const { isVerificationRequired } = require("../utils/verification")
 const { getSprintRecords, withSprintRecords } = require("../utils/sprintRecord")
 const { getFeedFilters } = require("../utils/feedFilter")
-const { ADULT_FILTER, isMinor } = require("../utils/age")
+const { VISIBLE_ADULT_FILTER, VISIBLE_FILTER } = require("../utils/visibility")
 const { getHiddenIds } = require("../utils/block")
 
 const USER_SAFE_DATA = "firstName lastName username photoUrl age gender about skills"
+
+// a user who may not be shown is populated as null, like a deleted one
+const populateVisible = (path) => ({ path, select: USER_SAFE_DATA, match: VISIBLE_FILTER })
 
 userRouter.get("/user/requests/received",
     UserAuth,
@@ -21,10 +24,10 @@ userRouter.get("/user/requests/received",
                 toUserId: loggedInUser._id,
                 fromUserId: { $nin: await getHiddenIds(loggedInUser._id) },
                 status: "interested"
-            }).populate("fromUserId", USER_SAFE_DATA)
+            }).populate(populateVisible("fromUserId"))
 
-            // skip requests whose sender has since been deleted, or is a minor
-            const rows = connectionRequest.filter((row) => row.fromUserId && !isMinor(row.fromUserId.age))
+            // skip requests whose sender is hidden or has since been deleted
+            const rows = connectionRequest.filter((row) => row.fromUserId)
             const records = await getSprintRecords(rows.map((row) => row.fromUserId._id))
 
             res.json({
@@ -55,10 +58,10 @@ userRouter.get("/user/connection",
                     { fromUserId: loggedIn._id, status: "accepted" },
                 ],
             })
-                .populate("fromUserId", USER_SAFE_DATA)
-                .populate("toUserId", USER_SAFE_DATA);
+                .populate(populateVisible("fromUserId"))
+                .populate(populateVisible("toUserId"));
 
-            // skip connections where either user has since been deleted
+            // skip connections where either user is hidden or has since been deleted
             const data = connectionRequest
                 .filter((row) => row.fromUserId && row.toUserId)
                 .map((row) => {
@@ -67,7 +70,6 @@ userRouter.get("/user/connection",
                     }
                     return row.fromUserId
                 })
-                .filter((user) => !isMinor(user.age))
 
             res.json({ data: await withSprintRecords(data) })
 
@@ -113,7 +115,7 @@ userRouter.get("/feed",
             const filters = [
                 { _id: { $nin: Array.from(hideUserFromFeed) } },
                 { _id: { $ne: loggedInUser._id } },
-                ADULT_FILTER,
+                VISIBLE_ADULT_FILTER,
                 ...searchFilters
             ]
             if (isVerificationRequired()) {

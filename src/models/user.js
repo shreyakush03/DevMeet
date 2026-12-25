@@ -75,6 +75,10 @@ const UserSchema = mongoose.Schema(
         sessionVersion: {
             type: Number
         },
+        // set by scripts/suspend.js only. Missing means not suspended
+        suspendedAt: {
+            type: Date
+        },
         password: {
             type: String,
             // Google users have none until they set one
@@ -129,6 +133,7 @@ const UserSchema = mongoose.Schema(
                 }
                 delete ret.password;
                 delete ret.sessionVersion;
+                delete ret.suspendedAt;
                 delete ret.emailKey;
                 delete ret.googleId;
                 delete ret.verifyTokenHash;

@@ -5,7 +5,7 @@ const { sprintLimiter } = require("../middlewares/rateLimit")
 const User = require("../models/user")
 const Sprint = require("../models/sprint")
 const ConnectionRequest = require("../models/connectionRequest")
-const { NOT_MINOR_FILTER, MINOR_FILTER } = require("../utils/age")
+const { VISIBLE_FILTER, HIDDEN_FILTER } = require("../utils/visibility")
 const { getHiddenIds, isBlocked } = require("../utils/block")
 
 const { DAY_MS, DURATIONS, OPEN_STATUSES, MIN_TASKS, MAX_TASKS, MAX_GOAL, MAX_TASK_TEXT, MAX_CHECK_IN, isLink } = Sprint
@@ -20,18 +20,20 @@ const hasOnly = (value, fields) => isPlainObject(value) && Object.keys(value).ev
 const isText = (value, max) => typeof value === "string" && value.trim().length > 0 && value.trim().length <= max
 const memberFilter = (userId) => ({ $or: [{ inviterId: userId }, { inviteeId: userId }] })
 
-// the members of the matching sprints who are minors. Their sprints are kept, but hidden from the others
-const getMinorIds = async (filter) => {
+// the members of the matching sprints who are minors or suspended. Their sprints are kept,
+// but hidden from the others
+const getUnseenIds = async (filter) => {
     const memberIds = (await Promise.all([
         Sprint.distinct("inviterId", filter),
         Sprint.distinct("inviteeId", filter)
     ])).flat()
-    return User.find({ _id: { $in: memberIds }, ...MINOR_FILTER }).distinct("_id")
+    return User.find({ _id: { $in: memberIds }, ...HIDDEN_FILTER }).distinct("_id")
 }
 
-// whose sprints the user may not see: minors among the matching ones, and everyone across a block
+// whose sprints the user may not see: minors and suspended users among the matching ones,
+// and everyone across a block
 const getHiddenMemberIds = async (userId, filter) =>
-    (await Promise.all([getMinorIds(filter), getHiddenIds(userId)])).flat()
+    (await Promise.all([getUnseenIds(filter), getHiddenIds(userId)])).flat()
 
 const populateMembers = (query) => query
     .populate("inviterId", PARTNER_SAFE_DATA)
@@ -170,7 +172,7 @@ sprintRouter.post("/sprints", UserAuth, sprintLimiter, handle(async (req, res) =
                 $or: [{ fromUserId: userId, toUserId: partnerId }, { fromUserId: partnerId, toUserId: userId }],
                 status: "accepted"
             }),
-            User.exists({ _id: partnerId, ...NOT_MINOR_FILTER }),
+            User.exists({ _id: partnerId, ...VISIBLE_FILTER }),
             isBlocked(userId, partnerId)
         ])
         return Boolean(connected && partnerAllowed && !blocked)

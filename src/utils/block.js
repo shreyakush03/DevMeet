@@ -20,16 +20,18 @@ const isBlocked = async (userId, otherUserId) => Boolean(await Block.exists({
 }))
 
 // cancelled rather than left, so that it counts against nobody's track record
-const cancelOpenSprint = async (userId, otherUserId) => {
-    // the key is made of lowercase ids, and a client may send them in capitals
-    const pairKey = Sprint.getPairKey(userId, String(otherUserId).toLowerCase())
+const cancelOpenSprints = async (filter) => {
     // one that already ran out stays expired
-    await Sprint.expireOverdue({ pairKey })
+    await Sprint.expireOverdue(filter)
     await Sprint.updateMany(
-        { pairKey, status: { $in: Sprint.OPEN_STATUSES } },
+        { ...filter, status: { $in: Sprint.OPEN_STATUSES } },
         { $set: { status: "cancelled", finishedAt: new Date() }, $unset: { unseenAnswerAt: 1 } }
     )
 }
+
+// the key is made of lowercase ids, and a client may send them in capitals
+const cancelOpenSprint = (userId, otherUserId) =>
+    cancelOpenSprints({ pairKey: Sprint.getPairKey(userId, String(otherUserId).toLowerCase()) })
 
 // can be repeated: an existing block stays as it is
 const blockUser = async (blockerId, blockedId) => {
@@ -44,4 +46,4 @@ const blockUser = async (blockerId, blockedId) => {
     await cancelOpenSprint(blockerId, blockedId)
 }
 
-module.exports = { getHiddenIds, isBlocked, cancelOpenSprint, blockUser }
+module.exports = { getHiddenIds, isBlocked, cancelOpenSprint, cancelOpenSprints, blockUser }

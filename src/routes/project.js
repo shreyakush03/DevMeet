@@ -5,7 +5,7 @@ const User = require("../models/user")
 const Project = require("../models/project")
 const ConnectionRequest = require("../models/connectionRequest")
 const { isVerificationRequired } = require("../utils/verification")
-const { ADULT_FILTER } = require("../utils/age")
+const { VISIBLE_ADULT_FILTER } = require("../utils/visibility")
 const { getHiddenIds } = require("../utils/block")
 
 const EDITABLE_FIELDS = ["title", "description", "techStack", "repoUrl", "liveUrl"]
@@ -26,7 +26,7 @@ const getConnectionIds = async (userId) => {
 }
 
 // projects of the user's connections and of everyone with a public account, newest first.
-// Only those of adults, and none across a block
+// Only those of adults who aren't suspended, and none across a block
 projectRouter.get("/feed/projects", UserAuth, async (req, res) => {
     try {
         const userId = req.user._id
@@ -44,7 +44,7 @@ projectRouter.get("/feed/projects", UserAuth, async (req, res) => {
         }
         const [connectionIds, hiddenIds] = await Promise.all([getConnectionIds(userId), getHiddenIds(userId)])
         const ownerIds = await User.find({
-            ...ADULT_FILTER,
+            ...VISIBLE_ADULT_FILTER,
             _id: { $nin: hiddenIds },
             $or: [{ _id: { $in: connectionIds } }, publicFilter]
         }).distinct("_id")

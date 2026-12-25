@@ -8,6 +8,7 @@ const { getCookieOptions } = require("../utils/cookie")
 const { getSameInboxFilter } = require("../utils/emailKey")
 const { generateUsername, isUsernameClash } = require("../utils/username")
 const { RESET_FIELDS } = require("../utils/password")
+const { ACCOUNT_SUSPENDED, NOT_SUSPENDED_FILTER } = require("../utils/visibility")
 
 // only for these, or a Workspace domain (hd claim), is Google the owner of the inbox
 const GOOGLE_DOMAINS = ["gmail.com", "googlemail.com"]
@@ -20,6 +21,7 @@ const CONFLICT = {
     status: 409,
     message: "This email can't be linked to your Google account. Please log in with email and password"
 }
+const SUSPENDED = { status: 403, ...ACCOUNT_SUSPENDED }
 
 const text = (value) => typeof value === "string" ? value.trim() : ""
 
@@ -87,13 +89,13 @@ const takeOver = (user, claims) => {
             set[field] = value
         }
     }
-    const filter = { _id: user._id, emailVerified: false, googleId: { $exists: false } }
+    const filter = { _id: user._id, emailVerified: false, googleId: { $exists: false }, ...NOT_SUSPENDED_FILTER }
     return updateAccount(user, claims, filter, { $set: set, $unset: unset, $inc: { sessionVersion: 1 } })
 }
 
 // keeps password and profile. null is returned if the account changed meanwhile
 const link = (user, claims) => {
-    const filter = { _id: user._id, emailVerified: { $ne: false }, googleId: { $exists: false } }
+    const filter = { _id: user._id, emailVerified: { $ne: false }, googleId: { $exists: false }, ...NOT_SUSPENDED_FILTER }
     const set = { googleId: claims.sub, emailVerified: true }
     const { photoUrl } = getProfile(claims)
     if (photoUrl && !user.photoUrl) {
@@ -107,7 +109,7 @@ const link = (user, claims) => {
 const resolveAccount = async (claims) => {
     const known = await User.findOne({ googleId: claims.sub })
     if (known) {
-        return { user: known }
+        return known.suspendedAt ? SUSPENDED : { user: known }
     }
     if (!isAuthoritative(claims)) {
         return NOT_AUTHORITATIVE
@@ -119,6 +121,10 @@ const resolveAccount = async (claims) => {
     }
 
     const [match] = matches
+    // before anything that would link, take over or change it
+    if (match?.suspendedAt) {
+        return SUSPENDED
+    }
     let user
     if (!match) {
         user = await withNewUsername(claims, (username) => User.create({
@@ -183,9 +189,9 @@ googleRouter.post("/auth/google", googleLimiter, async (req, res) => {
             return res.status(401).json({ message: "Google login failed" })
         }
 
-        const { user, status, message } = await findOrCreateUser(claims)
+        const { user, status, ...refusal } = await findOrCreateUser(claims)
         if (!user) {
-            return res.status(status).json({ message })
+            return res.status(status).json(refusal)
         }
         res.cookie("token", await user.getJWT(), getCookieOptions())
         res.send(user)

@@ -7,6 +7,7 @@ const { sendPasswordResetEmail } = require("../utils/email")
 const { getCookieOptions } = require("../utils/cookie")
 const { hashToken, isToken, createToken } = require("../utils/verification")
 const { WEAK_PASSWORD, isAcceptablePassword, RESET_FIELDS } = require("../utils/password")
+const { NOT_SUSPENDED_FILTER } = require("../utils/visibility")
 
 const RESET_TTL_MS = 60 * 60 * 1000
 const COOLDOWN_MS = 5 * 60 * 1000
@@ -23,6 +24,7 @@ const claimReset = async (userId) => {
     const user = await User.findOneAndUpdate(
         {
             _id: userId,
+            ...NOT_SUSPENDED_FILTER,
             $or: [
                 { resetEmailSentAt: null },
                 { resetEmailSentAt: { $lt: new Date(now - COOLDOWN_MS) } }
@@ -49,7 +51,7 @@ passwordRouter.post("/password/forgot", forgotLimiter, async (req, res) => {
         }
 
         // sorted: old databases may hold two accounts with one address
-        const account = await User.findOne({ emailId: emailId.trim().toLowerCase() })
+        const account = await User.findOne({ emailId: emailId.trim().toLowerCase(), ...NOT_SUSPENDED_FILTER })
             .sort({ _id: 1 })
             .select("_id")
         const reset = account && await claimReset(account._id)
@@ -68,7 +70,8 @@ passwordRouter.post("/password/forgot", forgotLimiter, async (req, res) => {
 // the account that a still usable token belongs to
 const getTokenFilter = (token) => ({
     resetTokenHash: hashToken(token),
-    resetTokenExpires: { $gt: new Date() }
+    resetTokenExpires: { $gt: new Date() },
+    ...NOT_SUSPENDED_FILTER
 })
 
 passwordRouter.post("/password/reset", resetLimiter, async (req, res) => {

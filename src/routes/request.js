@@ -4,7 +4,7 @@ const User = require("../models/user")
 const { UserAuth } = require("../middlewares/auth")
 const ConnectionRequest = require("../models/connectionRequest")
 const { isVerificationRequired } = require("../utils/verification")
-const { isAdult, MINOR_FILTER } = require("../utils/age")
+const { HIDDEN_FILTER, isVisibleAdult } = require("../utils/visibility")
 const { isBlocked } = require("../utils/block")
 
 requestRouter.post("/request/send/:status/:toUserId",
@@ -22,9 +22,9 @@ requestRouter.post("/request/send/:status/:toUserId",
                 return res.status(400).send("Invalid status type " + status)
             }
             const toUser = await User.findById(toUserId)
-            // unverified users, those without an adult age and those across a block
+            // unverified or suspended users, those without an adult age and those across a block
             // are treated like nonexistent ones
-            if (!toUser || !isAdult(toUser.age) || (isVerificationRequired() && toUser.emailVerified === false)
+            if (!toUser || !isVisibleAdult(toUser) || (isVerificationRequired() && toUser.emailVerified === false)
                 || await isBlocked(fromUserId, toUser._id)) {
                 return res.status(404).json({
                     message: "User does not exists"
@@ -85,9 +85,9 @@ requestRouter.post("/request/review/:status/:requestId",
                 status: "interested"
             })
 
-            // a request from a minor or across a block is hidden, so it can't be answered either
+            // a request from a minor, a suspended user or across a block is hidden, so it can't be answered either
             const hidden = connectionRequest && (
-                await User.exists({ _id: connectionRequest.fromUserId, ...MINOR_FILTER })
+                await User.exists({ _id: connectionRequest.fromUserId, ...HIDDEN_FILTER })
                 || await isBlocked(loggedIn._id, connectionRequest.fromUserId))
             if (!connectionRequest || hidden) {
                 return res

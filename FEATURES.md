@@ -25,6 +25,7 @@ Status of every DevTinder (DevMeet) feature, across the backend and the frontend
 | Change password | Done | Done. Logs out other devices |
 | Forgot password | Done. Real emails need a domain verified in Resend | Done |
 | Block, report and unmatch | Done. `npm run reports` lists reports | Done |
+| Suspend accounts | Done. `npm run suspend` | Done |
 | Email verification | On hold (`REQUIRE_EMAIL_VERIFICATION`) | On hold. Its pages expect different endpoints than the backend has |
 
 For development: `npm run seed` adds dummy users, `npm run seed:clean` removes them.

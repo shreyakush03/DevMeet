@@ -70,6 +70,9 @@ const main = async () => {
         } else {
             const reports = await listReports()
             console.log(reports.length ? reports.join("\n\n") : "No open reports")
+            if (reports.length) {
+                console.log("\nTo suspend an account: npm run suspend -- <username or user id>")
+            }
         }
     } catch (err) {
         // the name only: connection errors can quote the URI
@@ -84,4 +87,4 @@ if (require.main === module) {
     main()
 }
 
-module.exports = { listReports, closeReport }
+module.exports = { clean, listReports, closeReport }

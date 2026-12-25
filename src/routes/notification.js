@@ -4,7 +4,7 @@ const { UserAuth } = require("../middlewares/auth")
 const Sprint = require("../models/sprint")
 const ConnectionRequest = require("../models/connectionRequest")
 const User = require("../models/user")
-const { MINOR_FILTER } = require("../utils/age")
+const { HIDDEN_FILTER } = require("../utils/visibility")
 const { getUnreadConversations } = require("../utils/unread")
 const { getHiddenIds } = require("../utils/block")
 
@@ -26,15 +26,15 @@ notificationRouter.get("/notifications", UserAuth, async (req, res) => {
         const answered = { inviterId: userId, unseenAnswerAt: { $exists: true } }
         const requested = { toUserId: userId, status: "interested" }
 
-        // minors and those across a block are left out of the lists and the counts alike
+        // minors, suspended users and those across a block are left out of the lists and the counts alike
         const [hiddenIds, ...others] = await Promise.all([
             getHiddenIds(userId),
             Sprint.distinct("inviterId", invited),
             Sprint.distinct("inviteeId", answered),
             ConnectionRequest.distinct("fromUserId", requested)
         ])
-        const minorIds = await User.find({ _id: { $in: others.flat() }, ...MINOR_FILTER }).distinct("_id")
-        const excluded = [...minorIds, ...hiddenIds]
+        const unseenIds = await User.find({ _id: { $in: others.flat() }, ...HIDDEN_FILTER }).distinct("_id")
+        const excluded = [...unseenIds, ...hiddenIds]
         invited.inviterId = { $nin: excluded }
         answered.inviteeId = { $nin: excluded }
         requested.fromUserId = { $nin: excluded }

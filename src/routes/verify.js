@@ -5,6 +5,7 @@ const { resendLimiter } = require("../middlewares/rateLimit")
 const { sendVerificationEmail } = require("../utils/email")
 const { sendConfirmPage, sendSuccessPage, sendInvalidPage, sendErrorPage } = require("../utils/verifyPages")
 const { isVerificationRequired, RESEND_COOLDOWN_MS, hashToken, isToken, createVerification } = require("../utils/verification")
+const { NOT_SUSPENDED_FILTER } = require("../utils/visibility")
 
 const RESEND_MESSAGE = "If this account needs verification, a new link has been sent"
 
@@ -69,6 +70,7 @@ verifyRouter.post("/verify-email/resend", resendLimiter, async (req, res) => {
             {
                 emailId: emailId.trim().toLowerCase(),
                 emailVerified: false,
+                ...NOT_SUSPENDED_FILTER,
                 $or: [
                     { verifyEmailSentAt: null },
                     { verifyEmailSentAt: { $lt: new Date(Date.now() - RESEND_COOLDOWN_MS) } }
