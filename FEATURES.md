@@ -12,6 +12,7 @@ Status of every DevTinder (DevMeet) feature, across the backend and the frontend
 | Google login | Done | Done. Each site address must be allowed in Google Cloud |
 | View and edit profile | Done | Done |
 | Developer feed | Done | Done |
+| Search and filters | Done | Done. By name, skill, gender and age |
 | Interested / Ignore | Done | Done |
 | Accept / reject requests | Done | Done |
 | Connections list | Done | Done |
@@ -29,10 +30,9 @@ For development: `npm run seed` adds dummy users, `npm run seed:clean` removes t
 
 1. Instant delivery and online status
 2. Forgot password
-3. Search and filters by skill, age and gender
-4. Block, report and unmatch
-5. Photo upload
-6. Better matching: similar skills first
+3. Block, report and unmatch
+4. Photo upload
+5. Better matching: similar skills first
 
 ## Before launch
 

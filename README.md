@@ -58,6 +58,19 @@ Users can add projects, which others see in `GET /feed/projects`: those of your 
 
 A project has a `title` (up to 80 characters), a `description` (up to 1000), and optionally `techStack` (up to 10 names), `repoUrl` and `liveUrl` (`http://` or `https://`; an empty string removes a link).
 
+## Search and filters
+
+`GET /feed` takes these optional parameters. A user must match all that are given, and `page` and `limit` apply to the matches. An empty value counts as not given.
+
+| Parameter | Matches |
+| --- | --- |
+| `q` | Up to 50 characters. Each word must be the start of a word in `firstName` or `lastName` (words are separated by spaces or `-`), or the start of `username`. A leading `@` on a word is ignored |
+| `skills` | Comma separated, up to 10 names of up to 50 characters. Users with any of them: `react` matches `React`, not `React Native` |
+| `gender` | `male`, `female` or `others` |
+| `minAge`, `maxAge` | Whole numbers from 18 to 100, `minAge` not above `maxAge`. Users without an age are left out when either is given |
+
+Matching ignores case. An invalid or repeated parameter gets `400` `{message}`.
+
 ## Trial sprints
 
 Two connected users agree on a small goal with a deadline, split it into tasks, check in, and both confirm that it shipped.
@@ -175,7 +188,7 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | POST | `/request/review/:status/:requestId` | Yes | `status`: `accepted` or `rejected` |
 | GET | `/user/requests/received` | Yes | Pending requests sent to you |
 | GET | `/user/connection` | Yes | Your matches |
-| GET | `/feed?page=&limit=` | Yes | Users you have no request with (`limit` up to 50) |
+| GET | `/feed?page=&limit=&q=&skills=&gender=&minAge=&maxAge=` | Yes | Users you have no request with (`limit` up to 50), optionally [searched and filtered](#search-and-filters) |
 | GET | `/feed/projects?limit=&before=` | Yes | [Projects](#projects) of connections and public accounts, newest first, each with its `owner` and `isConnection`. `limit` 1-50 (default 10). Pass `nextCursor` as `before` for older ones |
 | GET | `/projects/mine` | Yes | Your projects |
 | POST | `/projects` | Yes | Add a project |

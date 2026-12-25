@@ -6,6 +6,7 @@ const User = require("../models/user")
 const ConnectionRequest = require("../models/connectionRequest")
 const { isVerificationRequired } = require("../utils/verification")
 const { getSprintRecords, withSprintRecords } = require("../utils/sprintRecord")
+const { getFeedFilters } = require("../utils/feedFilter")
 
 const USER_SAFE_DATA = "firstName lastName username photoUrl age gender about skills"
 
@@ -83,6 +84,8 @@ userRouter.get("/feed",
 
             const skip = (page - 1) * limit;
 
+            // before the database is asked anything, as it throws on invalid parameters
+            const searchFilters = getFeedFilters(req.query)
 
             const connectionRequest = await ConnectionRequest.find({
                 $or: [{ fromUserId: loggedInUser._id }, { toUserId: loggedInUser._id }]
@@ -98,7 +101,8 @@ userRouter.get("/feed",
 
             const filters = [
                 { _id: { $nin: Array.from(hideUserFromFeed) } },
-                { _id: { $ne: loggedInUser._id } }
+                { _id: { $ne: loggedInUser._id } },
+                ...searchFilters
             ]
             if (isVerificationRequired()) {
                 // not equal to false, so that users without the field stay
