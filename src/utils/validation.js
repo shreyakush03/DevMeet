@@ -1,8 +1,9 @@
 const validator = require("validator")
 const { getUsernameError } = require("./username")
+const { getAgeError } = require("./age")
 
 const ValidateSignupData = (req) => {
-   const { firstName, lastName, emailId, password, username } = req.body;
+   const { firstName, lastName, emailId, password, username, age } = req.body;
    if (!firstName || !lastName) {
       throw new Error("Enter valid name");
    }
@@ -15,6 +16,10 @@ const ValidateSignupData = (req) => {
    const usernameError = getUsernameError(username);
    if (usernameError) {
       throw new Error(usernameError);
+   }
+   const ageError = getAgeError(age);
+   if (ageError) {
+      throw new Error(ageError);
    }
 }
 

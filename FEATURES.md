@@ -7,6 +7,7 @@ Status of every DevTinder (DevMeet) feature, across the backend and the frontend
 | Feature | Backend | Frontend |
 | --- | --- | --- |
 | Signup, login and logout | Done | Done |
+| Adults only (18+) | Done. Age is self-declared | Done |
 | Unique usernames | Done | Done |
 | One account per email inbox | Done | Done |
 | Google login | Done | Done. Each site address must be allowed in Google Cloud |

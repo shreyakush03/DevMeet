@@ -23,7 +23,7 @@ test.beforeEach(async (t) => {
 });
 
 const signup = (username, emailId = "al@example.com") => request(app).post("/signup")
-    .send({ firstName: "Al", lastName: "Test", username, emailId, password: PASSWORD });
+    .send({ firstName: "Al", lastName: "Test", username, emailId, password: PASSWORD, age: 25 });
 const available = async (query) => (await request(app).get("/username/available" + query).expect(200)).body;
 const google = (extra) => request(app).post("/auth/google").send({
     credential: JSON.stringify({
@@ -34,7 +34,7 @@ const google = (extra) => request(app).post("/auth/google").send({
 const usernameOf = async (emailId) => (await User.findOne({ emailId }).lean()).username;
 // as saved before usernames existed
 const insertLegacy = async (emailId, extra) => (await User.collection.insertOne({
-    firstName: "Old", emailId, password: await bcrypt.hash(PASSWORD, 4), ...extra
+    firstName: "Old", emailId, password: await bcrypt.hash(PASSWORD, 4), age: 25, ...extra
 })).insertedId;
 
 test("signup stores the username trimmed and lowercased", async () => {

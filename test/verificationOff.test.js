@@ -26,7 +26,7 @@ test.afterEach(() => {
 
 const switchOn = () => { process.env.REQUIRE_EMAIL_VERIFICATION = "true"; };
 const signup = (emailId = EMAIL) => request(app).post("/signup")
-    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId, password: PASSWORD });
+    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId, password: PASSWORD, age: 25 });
 const login = (emailId = EMAIL) => request(app).post("/login").send({ emailId, password: PASSWORD });
 const resend = () => request(app).post("/verify-email/resend").send({ emailId: EMAIL });
 const stored = () => User.findOne({ emailId: EMAIL }).lean();

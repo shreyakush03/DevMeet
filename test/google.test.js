@@ -37,7 +37,7 @@ const logged = () => logs.flatMap((log) => log.mock.calls).map((call) => call.ar
 const post = (body) => request(app).post("/auth/google").send(body);
 const google = (extra) => post({ credential: JSON.stringify(claims(extra)) });
 const signup = (emailId, password = PASSWORD) => request(app).post("/signup")
-    .send({ firstName: "Old", lastName: "Name", username: uniqueUsername(), emailId, password });
+    .send({ firstName: "Old", lastName: "Name", username: uniqueUsername(), emailId, password, age: 25 });
 const login = (emailId, password = PASSWORD) => request(app).post("/login").send({ emailId, password });
 const stored = () => User.find().lean();
 

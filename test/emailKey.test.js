@@ -8,7 +8,7 @@ const { getEmailKey } = require("../src/utils/emailKey");
 useDatabase();
 
 const signup = (emailId) => request(app).post("/signup")
-    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId, password: PASSWORD });
+    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId, password: PASSWORD, age: 25 });
 const login = (emailId) => request(app).post("/login").send({ emailId, password: PASSWORD });
 
 const assertTaken = async (emailId) => {

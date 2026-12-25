@@ -25,7 +25,7 @@ test.afterEach(() => {
     process.env.RESEND_API_KEY = "";
 });
 
-const body = (n, extra) => ({ firstName: "Al", lastName: "Test", username: `al${n}`, emailId: `al${n}@example.com`, password: PASSWORD, ...extra });
+const body = (n, extra) => ({ firstName: "Al", lastName: "Test", username: `al${n}`, emailId: `al${n}@example.com`, password: PASSWORD, age: 25, ...extra });
 const signup = (n, extra, target = app) => request(target).post("/signup").send(body(n, extra));
 const statuses = async (count, run) => {
     const result = [];

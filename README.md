@@ -36,6 +36,33 @@ Resend's `onboarding@resend.dev` sender only delivers to the Resend account owne
 
 Each email inbox gets one account. For `gmail.com` and `googlemail.com`, dots and a `+tag` in the name are ignored and the two domains count as the same; other addresses are only compared without regard to case. Login still uses the address as it was registered.
 
+## Adults only (18+)
+
+DevMeet is for people aged 18 and over. Ages are self-declared: nothing checks that they are true.
+
+`POST /signup` requires `age`, a whole number sent as a JSON number, and `PATCH /profile/edit` takes only such a value, which can't be removed. Refusals are `400` text, prefixed `ERROR : ` on signup and `Error : ` on edit, and nothing is stored:
+
+| Age | Text |
+| --- | --- |
+| Under 18 | `You must be 18 or older to use DevMeet` |
+| Missing on signup, not a whole number, or over 100 | `Enter your age as a whole number up to 100` |
+
+Accounts without an age (older ones and new Google users) can log in, but apart from the public endpoints they can only use `/profile/view`, `/profile/edit` and `/profile/password` until they add one. Everything else answers `403` `{message, code}`:
+
+| Code | Message | When |
+| --- | --- | --- |
+| `AGE_REQUIRED` | `Add your age to continue` | No age is stored |
+| `UNDER_AGE` | `You must be 18 or older to use DevMeet` | The stored age is under 18 |
+
+A stored age under 18 can't be changed: `PATCH /profile/edit` answers `403` `UNDER_AGE` to a different `age`. Other fields stay editable.
+
+What others see:
+
+- Users without an age of 18 or more are left out of `/feed` and `/feed/projects`, and `POST /request/send` to them answers like a nonexistent user (`404`).
+- Users with a stored age under 18 are also left out of `/user/connection`, `/user/requests/received`, `/chat/unread` and `/notifications`, chatting with them answers `403`, and they can't be invited to a sprint. Requests and sprints that already exist with them answer `404`, and those sprints are left out of `/sprints`. Connections who merely lack an age stay in those lists and can be written to.
+
+Nothing is deleted.
+
 ## Usernames
 
 Signup requires a unique `username`: 3-20 letters, numbers or `_`, starting with a letter. It is stored in lowercase, so it is unique regardless of case. `admin`, `root`, `support`, `devmeet`, `api`, `null`, `undefined` and `me` are reserved and reported as taken.
@@ -67,7 +94,7 @@ A project has a `title` (up to 80 characters), a `description` (up to 1000), and
 | `q` | Up to 50 characters. Each word must be the start of a word in `firstName` or `lastName` (words are separated by spaces or `-`), or the start of `username`. A leading `@` on a word is ignored |
 | `skills` | Comma separated, up to 10 names of up to 50 characters. Users with any of them: `react` matches `React`, not `React Native` |
 | `gender` | `male`, `female` or `others` |
-| `minAge`, `maxAge` | Whole numbers from 18 to 100, `minAge` not above `maxAge`. Users without an age are left out when either is given |
+| `minAge`, `maxAge` | Whole numbers from 18 to 100, `minAge` not above `maxAge`. Users without an age of 18 or more are [never in the feed](#adults-only-18) |
 
 Matching ignores case. An invalid or repeated parameter gets `400` `{message}`.
 
@@ -173,7 +200,7 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
 | GET | `/` | | Welcome message |
-| POST | `/signup` | | `{firstName, lastName, username, emailId, password}`. Answers `{message, verificationRequired}` |
+| POST | `/signup` | | `{firstName, lastName, username, emailId, password, age}`, [18 or older](#adults-only-18). Answers `{message, verificationRequired}` |
 | POST | `/login` | | `{emailId, password}`. With verification on, an unverified account gets `403` `{message, code: "EMAIL_NOT_VERIFIED"}` |
 | GET | `/username/available?username=` | | `{available, message}` |
 | GET | `/verify-email?token=` | | Page with the "Verify my email" button |
@@ -182,7 +209,7 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | POST | `/auth/google` | | `{credential}`. [Log in or sign up with Google](#continue-with-google) |
 | POST | `/logout` | | Clear the cookie |
 | GET | `/profile/view` | Yes | Your profile |
-| PATCH | `/profile/edit` | Yes | Any of `firstName`, `lastName`, `username`, `age`, `gender`, `about`, `skills`, `photoUrl`, `isPublic` |
+| PATCH | `/profile/edit` | Yes | Any of `firstName`, `lastName`, `username`, `age`, `gender`, `about`, `skills`, `photoUrl`, `isPublic`. See [adults only](#adults-only-18) for `age` |
 | PATCH | `/profile/password` | Yes | `{currentPassword, newPassword}`. [Change or set the password](#passwords) |
 | POST | `/request/send/:status/:toUserId` | Yes | `status`: `interested` or `ignored` |
 | POST | `/request/review/:status/:requestId` | Yes | `status`: `accepted` or `rejected` |

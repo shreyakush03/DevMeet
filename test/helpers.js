@@ -56,7 +56,7 @@ const createUser = async (name) => {
     const agent = request.agent(app);
     const emailId = name.toLowerCase() + "@example.com";
     await agent.post("/signup")
-        .send({ firstName: name, lastName: "Test", username: name.toLowerCase() + "_user", emailId, password: PASSWORD })
+        .send({ firstName: name, lastName: "Test", username: name.toLowerCase() + "_user", emailId, password: PASSWORD, age: 25 })
         .expect(200);
     await verifyUser(emailId);
     const res = await agent.post("/login").send({ emailId, password: PASSWORD }).expect(200);

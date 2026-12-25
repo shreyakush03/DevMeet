@@ -5,6 +5,7 @@ const { sprintLimiter } = require("../middlewares/rateLimit")
 const User = require("../models/user")
 const Sprint = require("../models/sprint")
 const ConnectionRequest = require("../models/connectionRequest")
+const { NOT_MINOR_FILTER, MINOR_FILTER } = require("../utils/age")
 
 const { DAY_MS, DURATIONS, OPEN_STATUSES, MIN_TASKS, MAX_TASKS, MAX_GOAL, MAX_TASK_TEXT, MAX_CHECK_IN, isLink } = Sprint
 const PARTNER_SAFE_DATA = "firstName lastName username photoUrl"
@@ -17,6 +18,15 @@ const isPlainObject = (value) => Boolean(value) && typeof value === "object" && 
 const hasOnly = (value, fields) => isPlainObject(value) && Object.keys(value).every((field) => fields.includes(field))
 const isText = (value, max) => typeof value === "string" && value.trim().length > 0 && value.trim().length <= max
 const memberFilter = (userId) => ({ $or: [{ inviterId: userId }, { inviteeId: userId }] })
+
+// the members of the matching sprints who are minors. Their sprints are kept, but hidden from the others
+const getMinorIds = async (filter) => {
+    const memberIds = (await Promise.all([
+        Sprint.distinct("inviterId", filter),
+        Sprint.distinct("inviteeId", filter)
+    ])).flat()
+    return User.find({ _id: { $in: memberIds }, ...MINOR_FILTER }).distinct("_id")
+}
 
 const populateMembers = (query) => query
     .populate("inviterId", PARTNER_SAFE_DATA)
@@ -78,6 +88,9 @@ const withSprint = (handler) => handle(async (req, res) => {
     const { id } = req.params
     if (!isObjectId(id)) {
         return fail(res, 400, "Invalid sprint id")
+    }
+    if ((await getMinorIds({ _id: id })).length) {
+        return notFound(res)
     }
     await Sprint.expireOverdue({ _id: id })
     await handler(req, res, id, req.user._id)
@@ -142,14 +155,14 @@ sprintRouter.post("/sprints", UserAuth, sprintLimiter, handle(async (req, res) =
     }
     const { goal, durationDays, tasks } = req.body
     const partnerId = req.body.userId.toLowerCase()
-    const [connected, partnerExists] = await Promise.all([
+    const [connected, partnerAllowed] = await Promise.all([
         ConnectionRequest.exists({
             $or: [{ fromUserId: userId, toUserId: partnerId }, { fromUserId: partnerId, toUserId: userId }],
             status: "accepted"
         }),
-        User.exists({ _id: partnerId })
+        User.exists({ _id: partnerId, ...NOT_MINOR_FILTER })
     ])
-    if (!connected || !partnerExists) {
+    if (!connected || !partnerAllowed) {
         return fail(res, 403, "You can only start a sprint with a connection")
     }
 
@@ -196,7 +209,8 @@ sprintRouter.get("/sprints", UserAuth, handle(async (req, res) => {
     limit = Number.isNaN(limit) ? 20 : Math.min(Math.max(limit, 1), 50)
 
     await Sprint.expireOverdue(memberFilter(userId))
-    const filter = memberFilter(userId)
+    const minorIds = await getMinorIds(memberFilter(userId))
+    const filter = { ...memberFilter(userId), inviterId: { $nin: minorIds }, inviteeId: { $nin: minorIds } }
     if (before) {
         filter._id = { $lt: before }
     }

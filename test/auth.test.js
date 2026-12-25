@@ -8,7 +8,7 @@ const User = require("../src/models/user");
 useDatabase();
 
 const signup = (body) => request(app).post("/signup")
-    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId: "al@example.com", password: PASSWORD, ...body });
+    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId: "al@example.com", password: PASSWORD, age: 25, ...body });
 
 test("signup stores a hash, and duplicate emails are rejected", async () => {
     await signup().expect(200);

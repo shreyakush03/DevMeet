@@ -3,6 +3,8 @@ const notificationRouter = express.Router()
 const { UserAuth } = require("../middlewares/auth")
 const Sprint = require("../models/sprint")
 const ConnectionRequest = require("../models/connectionRequest")
+const User = require("../models/user")
+const { MINOR_FILTER } = require("../utils/age")
 const { getUnreadConversations } = require("../utils/unread")
 
 const MAX_LISTED = 10
@@ -22,6 +24,17 @@ notificationRouter.get("/notifications", UserAuth, async (req, res) => {
         const invited = { inviteeId: userId, status: "invited" }
         const answered = { inviterId: userId, unseenAnswerAt: { $exists: true } }
         const requested = { toUserId: userId, status: "interested" }
+
+        // minors are left out of the lists and the counts alike
+        const others = (await Promise.all([
+            Sprint.distinct("inviterId", invited),
+            Sprint.distinct("inviteeId", answered),
+            ConnectionRequest.distinct("fromUserId", requested)
+        ])).flat()
+        const minorIds = await User.find({ _id: { $in: others }, ...MINOR_FILTER }).distinct("_id")
+        invited.inviterId = { $nin: minorIds }
+        answered.inviteeId = { $nin: minorIds }
+        requested.fromUserId = { $nin: minorIds }
 
         const [invitations, answers, requests, conversations, ...counts] = await Promise.all([
             newest(Sprint.find(invited).populate("inviterId", USER_SAFE_DATA), { _id: -1 }),

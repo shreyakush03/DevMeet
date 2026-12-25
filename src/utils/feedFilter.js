@@ -1,7 +1,7 @@
+const { MIN_AGE, MAX_AGE } = require("./age")
+
 const GENDERS = ["male", "female", "others"]
 const PARAMS = ["q", "skills", "gender", "minAge", "maxAge"]
-const MIN_AGE = 18
-const MAX_AGE = 100
 const MAX_QUERY_LENGTH = 50
 const MAX_SKILLS = 10
 const MAX_SKILL_LENGTH = 50

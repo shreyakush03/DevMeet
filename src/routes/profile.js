@@ -1,5 +1,5 @@
 const express = require("express")
-const { UserAuth } = require("../middlewares/auth");
+const { UserAuthAnyAge } = require("../middlewares/auth");
 const User = require("../models/user")
 const bcrypt = require("bcrypt")
 const validator = require("validator")
@@ -8,10 +8,11 @@ const { USERNAME_TAKEN_MESSAGE, getUsernameError, isUsernameClash } = require(".
 const { withSprintRecords } = require("../utils/sprintRecord")
 const { passwordLimiter } = require("../middlewares/rateLimit")
 const { getCookieOptions } = require("../utils/cookie")
+const { UNDER_AGE, isMinor, getAgeError } = require("../utils/age")
 const profileRouter = express.Router();
 
 
-profileRouter.get("/profile/view", UserAuth, async (req, res) => {
+profileRouter.get("/profile/view", UserAuthAnyAge, async (req, res) => {
     try {
         const [user] = await withSprintRecords([req.user]);
         res.send(user)
@@ -20,7 +21,7 @@ profileRouter.get("/profile/view", UserAuth, async (req, res) => {
     }
 })
 
-profileRouter.patch("/profile/edit", UserAuth, async (req, res) => {
+profileRouter.patch("/profile/edit", UserAuthAnyAge, async (req, res) => {
     try {
         if (!ValidateEditProfileData(req)) {
             throw new Error("Invalid edit requests")
@@ -32,6 +33,19 @@ profileRouter.patch("/profile/edit", UserAuth, async (req, res) => {
             const usernameError = getUsernameError(req.body.username)
             if (usernameError) {
                 throw new Error(usernameError)
+            }
+        }
+
+        // only a new value counts, so a form that sends the stored age back still saves
+        if ("age" in req.body && req.body.age !== loggedInUser.age) {
+            // else a minor could simply raise it
+            if (isMinor(loggedInUser.age)) {
+                return res.status(403).json(UNDER_AGE)
+            }
+            // also stops the age from being removed
+            const ageError = getAgeError(req.body.age)
+            if (ageError) {
+                throw new Error(ageError)
             }
         }
 
@@ -66,7 +80,7 @@ const passwordError = (res, code, message) => res.status(400).json({ message, co
 
 const wrongCurrentPassword = (res) => passwordError(res, "CURRENT_PASSWORD_WRONG", "Current password is wrong")
 
-profileRouter.patch("/profile/password", UserAuth, passwordLimiter, async (req, res) => {
+profileRouter.patch("/profile/password", UserAuthAnyAge, passwordLimiter, async (req, res) => {
     try {
         const { currentPassword, newPassword } = req.body || {};
         if (typeof newPassword !== "string" || !validator.isStrongPassword(newPassword) ||

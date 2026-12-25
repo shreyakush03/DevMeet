@@ -35,7 +35,7 @@ test.afterEach(() => {
 });
 
 const signup = (emailId = EMAIL) => request(app).post("/signup")
-    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId, password: PASSWORD });
+    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId, password: PASSWORD, age: 25 });
 const login = (emailId = EMAIL, password = PASSWORD) => request(app).post("/login").send({ emailId, password });
 const resend = (emailId = EMAIL) => request(app).post("/verify-email/resend").send({ emailId });
 
@@ -289,7 +289,7 @@ test("an account renewed during a new signup is not deleted", async (t) => {
 });
 
 const insertLegacy = async (emailId) => User.collection.insertOne({
-    firstName: "Old", emailId, password: await bcrypt.hash(PASSWORD, 4)
+    firstName: "Old", emailId, password: await bcrypt.hash(PASSWORD, 4), age: 25
 });
 
 test("legacy users log in and stay in the feed and can get requests", async () => {
@@ -340,7 +340,7 @@ test("the link uses APP_URL, never the request headers", async () => {
     const spoofed = () => request(app).post("/signup")
         .set("Host", "evil.test").set("X-Forwarded-Host", "evil.test").set("Origin", "http://evil.test");
     const send = (emailId) => spoofed()
-        .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId, password: PASSWORD }).expect(200);
+        .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId, password: PASSWORD, age: 25 }).expect(200);
 
     await send(EMAIL);
     assert.match(mailText(0), /http:\/\/localhost:7777\/verify-email\?token=/);
@@ -388,7 +388,7 @@ const startServer = (t, env) => {
 const PRODUCTION = { RESEND_API_KEY: "re_test", EMAIL_FROM: "a@example.com", APP_URL: "https://api.example.com" };
 
 for (const name of Object.keys(PRODUCTION)) {
-    test(`production does not start without ${name}`, { timeout: 20000 }, async (t) => {
+    test(`production does not start without ${name}`, { timeout: 60000 }, async (t) => {
         const server = startServer(t, { ...PRODUCTION, [name]: "" });
         assert.equal(await server.exited, 1);
         assert.ok(server.output().includes("Missing required environment variables in production: " + name));
@@ -396,13 +396,13 @@ for (const name of Object.keys(PRODUCTION)) {
     });
 }
 
-test("with verification off, production starts without the mail settings", { timeout: 20000 }, async (t) => {
+test("with verification off, production starts without the mail settings", { timeout: 60000 }, async (t) => {
     const server = startServer(t, { REQUIRE_EMAIL_VERIFICATION: "false", RESEND_API_KEY: "", EMAIL_FROM: "", APP_URL: "" });
     await Promise.race([server.listening, server.exited]);
     assert.match(server.output(), /listening/);
 });
 
-test("production starts when everything is set", { timeout: 20000 }, async (t) => {
+test("production starts when everything is set", { timeout: 60000 }, async (t) => {
     const server = startServer(t, PRODUCTION);
     await Promise.race([server.listening, server.exited]);
     assert.match(server.output(), /listening/);

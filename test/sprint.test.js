@@ -407,7 +407,7 @@ test("records are shown wherever users are", async () => {
     assert.deepEqual(feed.find((u) => u._id === al.id).sprintRecord, shipped);
     assert.deepEqual(feed.find((u) => u._id === cy.id).sprintRecord, ZERO);
     assert.deepEqual(Object.keys(feed.find((u) => u._id === cy.id)).sort(),
-        ["_id", "about", "firstName", "lastName", "skills", "sprintRecord", "username"]);
+        ["_id", "about", "age", "firstName", "lastName", "skills", "sprintRecord", "username"]);
 
     const [connection] = (await al.agent.get("/user/connection").expect(200)).body.data;
     assert.deepEqual(connection.sprintRecord, shipped);

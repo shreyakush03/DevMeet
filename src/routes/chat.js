@@ -3,20 +3,28 @@ const chatRouter = express.Router()
 const { UserAuth } = require("../middlewares/auth")
 const ConnectionRequest = require("../models/connectionRequest")
 const Message = require("../models/message")
+const User = require("../models/user")
+const { MINOR_FILTER } = require("../utils/age")
 const { getUnreadConversations } = require("../utils/unread")
 
 const MAX_TEXT_LENGTH = 2000
 
 const isObjectId = (value) => typeof value === "string" && /^[0-9a-f]{24}$/i.test(value)
 
-// only users with an accepted connection request can chat
-const isConnected = (userId, otherUserId) => ConnectionRequest.exists({
-    $or: [
-        { fromUserId: userId, toUserId: otherUserId },
-        { fromUserId: otherUserId, toUserId: userId }
-    ],
-    status: "accepted"
-})
+// only users with an accepted connection request can chat, and nobody with a minor
+const isConnected = async (userId, otherUserId) => {
+    const [connection, minor] = await Promise.all([
+        ConnectionRequest.exists({
+            $or: [
+                { fromUserId: userId, toUserId: otherUserId },
+                { fromUserId: otherUserId, toUserId: userId }
+            ],
+            status: "accepted"
+        }),
+        User.exists({ _id: otherUserId, ...MINOR_FILTER })
+    ])
+    return Boolean(connection) && !minor
+}
 
 // before /chat/:userId, which would otherwise take "unread" for a userId
 chatRouter.get("/chat/unread", UserAuth, async (req, res) => {

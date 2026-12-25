@@ -86,16 +86,19 @@ test("skills matches any of the whole skills, ignoring case", async () => {
 });
 
 test("gender and age filter, leaving out users without the field", async () => {
-    const { find } = await setup([
+    const { users, find } = await setup([
         { gender: "male", age: 18 },
         { gender: "female", age: 30 },
         { gender: "others", age: 100 },
-        {}
+        { age: 100 },
+        { gender: "male" }
     ]);
+    // signup set an age, and without one a user is not in the feed at all
+    await User.updateOne({ _id: users[4].id }, { $unset: { age: 1 } });
     const cases = [
         [{ gender: "male" }, [0]], [{ gender: "female" }, [1]], [{ gender: "others" }, [2]],
         [{ gender: "" }, [0, 1, 2, 3]],
-        [{ minAge: 18 }, [0, 1, 2]], [{ minAge: 30 }, [1, 2]], [{ minAge: 31 }, [2]], [{ maxAge: 100 }, [0, 1, 2]],
+        [{ minAge: 18 }, [0, 1, 2, 3]], [{ minAge: 30 }, [1, 2, 3]], [{ minAge: 31 }, [2, 3]], [{ maxAge: 100 }, [0, 1, 2, 3]],
         [{ maxAge: 30 }, [0, 1]], [{ maxAge: 18 }, [0]], [{ minAge: 30, maxAge: 30 }, [1]],
         [{ minAge: 19, maxAge: 29 }, []], [{ minAge: "", maxAge: "" }, [0, 1, 2, 3]],
         [{ minAge: "", maxAge: 20 }, [0]]

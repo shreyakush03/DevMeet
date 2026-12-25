@@ -7,6 +7,7 @@ const ConnectionRequest = require("../models/connectionRequest")
 const { isVerificationRequired } = require("../utils/verification")
 const { getSprintRecords, withSprintRecords } = require("../utils/sprintRecord")
 const { getFeedFilters } = require("../utils/feedFilter")
+const { ADULT_FILTER, isMinor } = require("../utils/age")
 
 const USER_SAFE_DATA = "firstName lastName username photoUrl age gender about skills"
 
@@ -20,8 +21,8 @@ userRouter.get("/user/requests/received",
                 status: "interested"
             }).populate("fromUserId", USER_SAFE_DATA)
 
-            // skip requests whose sender has since been deleted
-            const rows = connectionRequest.filter((row) => row.fromUserId)
+            // skip requests whose sender has since been deleted, or is a minor
+            const rows = connectionRequest.filter((row) => row.fromUserId && !isMinor(row.fromUserId.age))
             const records = await getSprintRecords(rows.map((row) => row.fromUserId._id))
 
             res.json({
@@ -60,6 +61,7 @@ userRouter.get("/user/connection",
                     }
                     return row.fromUserId
                 })
+                .filter((user) => !isMinor(user.age))
 
             res.json({ data: await withSprintRecords(data) })
 
@@ -102,6 +104,7 @@ userRouter.get("/feed",
             const filters = [
                 { _id: { $nin: Array.from(hideUserFromFeed) } },
                 { _id: { $ne: loggedInUser._id } },
+                ADULT_FILTER,
                 ...searchFilters
             ]
             if (isVerificationRequired()) {

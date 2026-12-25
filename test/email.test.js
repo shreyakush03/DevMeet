@@ -26,7 +26,7 @@ test.afterEach(() => {
 });
 
 const signup = (body) => request(app).post("/signup")
-    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId: "al@example.com", password: PASSWORD, ...body });
+    .send({ firstName: "Al", lastName: "Test", username: uniqueUsername(), emailId: "al@example.com", password: PASSWORD, age: 25, ...body });
 
 const sentMail = (call = 0) => JSON.parse(fetchMock.mock.calls[call].arguments[1].body);
 const logged = () => [...log.mock.calls, ...warn.mock.calls, ...error.mock.calls].map((call) => call.arguments.join(" ")).join("\n");

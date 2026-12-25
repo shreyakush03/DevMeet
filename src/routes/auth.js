@@ -18,7 +18,7 @@ authRouter.post("/signup", signupLimiter, async (req, res) => {
         ValidateSignupData(req);
 
         // encrypting the passsword
-        const { firstName, lastName, emailId, password } = req.body;
+        const { firstName, lastName, emailId, password, age } = req.body;
         const username = normalizeUsername(req.body.username)
         const verificationRequired = isVerificationRequired()
         const sameInbox = getSameInboxFilter(emailId)
@@ -50,6 +50,7 @@ authRouter.post("/signup", signupLimiter, async (req, res) => {
             lastName,
             username,
             emailId,
+            age,
             password: passwordHash,
             emailVerified: false,
             ...fields,

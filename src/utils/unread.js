@@ -1,11 +1,12 @@
 const ConnectionRequest = require("../models/connectionRequest")
 const Message = require("../models/message")
 const User = require("../models/user")
+const { NOT_MINOR_FILTER } = require("./age")
 
 const USER_SAFE_DATA = "firstName lastName username photoUrl"
 
 // the conversations with messages the user hasn't read, newest first, as {user, count, createdAt}.
-// Senders who were deleted or are no longer connections are left out
+// Senders who were deleted, are minors or are no longer connections are left out
 const getUnreadConversations = async (userId) => {
     const unread = await Message.aggregate([
         { $match: { toUserId: userId, unread: true } },
@@ -25,7 +26,7 @@ const getUnreadConversations = async (userId) => {
         status: "accepted"
     }).select("fromUserId toUserId").lean()
     const connectedIds = connections.map((c) => String(c.fromUserId) === String(userId) ? c.toUserId : c.fromUserId)
-    const users = await User.find({ _id: { $in: connectedIds } }).select(USER_SAFE_DATA).lean()
+    const users = await User.find({ _id: { $in: connectedIds }, ...NOT_MINOR_FILTER }).select(USER_SAFE_DATA).lean()
     const usersById = new Map(users.map((user) => [String(user._id), user]))
 
     return unread

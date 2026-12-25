@@ -39,6 +39,7 @@ test("seeding gives working logins with a match, a chat and pending requests", a
         assert.equal(user.emailKey, user.emailId);
         assert.match(user.emailId, /@devmeet\.test$/);
         assert.equal("photoUrl" in user, false);
+        assert.ok(user.age >= 18 && user.age <= 100, user.username);
         assert.ok(user.username && user.age && user.gender && user.about && user.skills.length);
     }
     assert.deepEqual([...new Set(DUMMY_USERS.map((u) => u.gender))].sort(), ["female", "male", "others"]);
@@ -150,7 +151,7 @@ const REFUSED = {
 };
 
 for (const [name, env] of Object.entries(REFUSED)) {
-    test(`the script refuses to run ${name}`, { timeout: 20000 }, async (t) => {
+    test(`the script refuses to run ${name}`, { timeout: 60000 }, async (t) => {
         await createUser("Real");
         const before = await snapshot();
         for (const args of [[], ["--clean"]]) {

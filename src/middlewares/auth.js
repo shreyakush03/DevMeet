@@ -1,7 +1,8 @@
 const User = require("../models/user");
 const jwt = require("jsonwebtoken")
+const { getAgeRefusal } = require("../utils/age")
 
-const UserAuth = async (req, res, next) => {
+const authenticate = async (req, res, next) => {
     try {
         const { token } = req.cookies;
         if (!token) {
@@ -32,6 +33,20 @@ const UserAuth = async (req, res, next) => {
         res.status(400).send("Error : " + err.message)
     }
 }
+// only adults get further
+const requireAdult = (req, res, next) => {
+    const refusal = getAgeRefusal(req.user.age)
+    if (refusal) {
+        return res.status(403).json(refusal)
+    }
+    next()
+}
+
+// for every route that needs a login, so that none can forget the age check
+const UserAuth = [authenticate, requireAdult]
+
 module.exports = {
     UserAuth,
+    // only where users without an adult age must get in: their own profile and password
+    UserAuthAnyAge: authenticate,
 }
