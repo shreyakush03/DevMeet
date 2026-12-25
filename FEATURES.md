@@ -18,7 +18,7 @@ Status of every DevTinder (DevMeet) feature, across the backend and the frontend
 | Projects and project feed | Done | Done |
 | Trial sprints and track records | Done | Done |
 | Notifications | Done | Done |
-| Chat between matches | Done | In progress |
+| Chat between matches | Done | Done. New messages are fetched every 3 seconds |
 | Change password | Done | To do |
 | Email verification | On hold (`REQUIRE_EMAIL_VERIFICATION`) | On hold. Its pages expect different endpoints than the backend has |
 
@@ -26,13 +26,12 @@ For development: `npm run seed` adds dummy users, `npm run seed:clean` removes t
 
 ## Next
 
-1. Chat page
-2. Live chat: instant messages, online status, unread counts
-3. Change password page and forgot password
-4. Search and filters by skill, age and gender
-5. Block, report and unmatch
-6. Photo upload
-7. Better matching: similar skills first
+1. Unread message counts, then instant delivery and online status
+2. Change password page and forgot password
+3. Search and filters by skill, age and gender
+4. Block, report and unmatch
+5. Photo upload
+6. Better matching: similar skills first
 
 ## Before launch
 
