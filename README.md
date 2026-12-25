@@ -46,7 +46,7 @@ Accounts created before usernames existed have none and keep working. They can a
 
 ## Dummy users
 
-`npm run seed` adds 12 developer profiles to a local database, such as `asha@devmeet.test` (username `asha`), all with the password `Dummy@1234`, and prints the logins. `asha` and `ravi` are connected and have a short chat, and `asha` has 3 pending requests. Six of them have a project, three of those on public accounts. There are three [trial sprints](#trial-sprints): a shipped and an active one between `asha` and `ravi`, and a shipped one between `kabir` and `zoya`, who aren't connected. Running it again adds no duplicates and leaves other accounts alone; if a real user has one of the usernames, the dummy gets a variant such as `asha_dev`.
+`npm run seed` adds 12 developer profiles to a local database, such as `asha@devmeet.test` (username `asha`), all with the password `Dummy@1234`, and prints the logins. `asha` and `ravi` are connected and have a short chat whose last message `ravi` hasn't read, and `asha` has 3 pending requests. Six of them have a project, three of those on public accounts. There are three [trial sprints](#trial-sprints): a shipped and an active one between `asha` and `ravi`, and a shipped one between `kabir` and `zoya`, who aren't connected. Running it again adds no duplicates and leaves other accounts alone; if a real user has one of the usernames, the dummy gets a variant such as `asha_dev`.
 
 `npm run seed:clean` removes the `@devmeet.test` users, and their projects, sprints, requests and messages.
 
@@ -175,6 +175,8 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | PATCH | `/sprints/:id/tasks/:taskId` | Yes | `{done}`. Your own tasks only |
 | POST | `/sprints/:id/check-ins` | Yes | `{text}` (up to 500 characters), once per UTC day |
 | POST | `/sprints/:id/ship` | Yes | `{resultUrl?}`. Confirm it shipped; it is `shipped` once both have |
-| GET | `/notifications` | Yes | `{data, total}`: the newest 10 sprint invitations and connection requests waiting for you, and unseen answers to your invitations. `type` is `sprintInvitation`, `connectionRequest`, `sprintAccepted` or `sprintDeclined`, and `_id` is that of the sprint or request |
+| GET | `/notifications` | Yes | `{data, total}`: the newest 10 sprint invitations and connection requests waiting for you, unseen answers to your invitations, and conversations with unread messages. `type` is `sprintInvitation`, `connectionRequest`, `sprintAccepted`, `sprintDeclined` or `message`, and `_id` is that of the sprint or request. A `message` item is one per conversation: `_id` is the sender's user id, `count` the unread messages and `createdAt` that of the newest; the text is not included |
+| GET | `/chat/unread` | Yes | `{data: [{userId, count}], total}`: unread messages from your matches, per sender and in all |
 | POST | `/chat/:userId` | Yes | `{text}` (up to 2000 characters). Matches only |
+| POST | `/chat/:userId/read` | Yes | `{upTo}`, a message id: mark what that user sent you, up to that message, as read. Matches only. The sender is not told |
 | GET | `/chat/:userId?limit=&before=` | Yes | Messages, oldest to newest. `limit` 1-50 (default 20). Pass `nextCursor` as `before` for older ones |

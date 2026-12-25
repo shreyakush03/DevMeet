@@ -3,6 +3,7 @@ const notificationRouter = express.Router()
 const { UserAuth } = require("../middlewares/auth")
 const Sprint = require("../models/sprint")
 const ConnectionRequest = require("../models/connectionRequest")
+const { getUnreadConversations } = require("../utils/unread")
 
 const MAX_LISTED = 10
 const USER_SAFE_DATA = "firstName lastName username photoUrl"
@@ -13,7 +14,7 @@ const fromSprint = (type, sprint, user, createdAt) => ({
     _id: sprint._id, type, user, goal: sprint.goal, durationDays: sprint.durationDays, createdAt
 })
 
-// Read from the sprints and requests themselves, so that a notification can't outlive
+// Read from the sprints, requests and messages themselves, so that a notification can't outlive
 // its cause. Only answers to the user's own invitations need a "seen" mark
 notificationRouter.get("/notifications", UserAuth, async (req, res) => {
     try {
@@ -22,10 +23,11 @@ notificationRouter.get("/notifications", UserAuth, async (req, res) => {
         const answered = { inviterId: userId, unseenAnswerAt: { $exists: true } }
         const requested = { toUserId: userId, status: "interested" }
 
-        const [invitations, answers, requests, ...counts] = await Promise.all([
+        const [invitations, answers, requests, conversations, ...counts] = await Promise.all([
             newest(Sprint.find(invited).populate("inviterId", USER_SAFE_DATA), { _id: -1 }),
             newest(Sprint.find(answered).populate("inviteeId", USER_SAFE_DATA), { unseenAnswerAt: -1 }),
             newest(ConnectionRequest.find(requested).populate("fromUserId", USER_SAFE_DATA), { _id: -1 }),
+            getUnreadConversations(userId),
             Sprint.countDocuments(invited),
             Sprint.countDocuments(answered),
             ConnectionRequest.countDocuments(requested)
@@ -37,11 +39,14 @@ notificationRouter.get("/notifications", UserAuth, async (req, res) => {
             ...invitations.map((s) => fromSprint("sprintInvitation", s, s.inviterId, s.createdAt)),
             ...answers.map((s) => fromSprint(
                 s.status === "declined" ? "sprintDeclined" : "sprintAccepted", s, s.inviteeId, s.unseenAnswerAt)),
-            ...answerable.map((r) => ({ _id: r._id, type: "connectionRequest", user: r.fromUserId, createdAt: r.createdAt }))
+            ...answerable.map((r) => ({ _id: r._id, type: "connectionRequest", user: r.fromUserId, createdAt: r.createdAt })),
+            // one for each conversation, however many messages are unread
+            ...conversations.map(({ user, count, createdAt }) => ({ _id: user._id, type: "message", user, count, createdAt }))
         ]
             .sort((a, b) => b.createdAt - a.createdAt)
             .slice(0, MAX_LISTED)
-        const total = counts.reduce((sum, count) => sum + count, 0) - (requests.length - answerable.length)
+        const total = counts.reduce((sum, count) => sum + count, conversations.length)
+            - (requests.length - answerable.length)
         res.json({ data, total })
     } catch (err) {
         res.status(400).json({ message: err.message })

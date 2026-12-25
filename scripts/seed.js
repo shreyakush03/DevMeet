@@ -137,8 +137,9 @@ const seed = async () => {
             [asha, ravi, "Saturday morning works for me."]
         ]
         // one at a time, so that their ids follow the order of the conversation
-        for (const [fromUserId, toUserId, text] of chat) {
-            await Message.create({ fromUserId, toUserId, text })
+        for (const [index, [fromUserId, toUserId, text]] of chat.entries()) {
+            // ravi hasn't read the last one
+            await Message.create({ fromUserId, toUserId, text, unread: index === chat.length - 1 || undefined })
         }
     }
 

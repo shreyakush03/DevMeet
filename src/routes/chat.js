@@ -3,6 +3,7 @@ const chatRouter = express.Router()
 const { UserAuth } = require("../middlewares/auth")
 const ConnectionRequest = require("../models/connectionRequest")
 const Message = require("../models/message")
+const { getUnreadConversations } = require("../utils/unread")
 
 const MAX_TEXT_LENGTH = 2000
 
@@ -15,6 +16,46 @@ const isConnected = (userId, otherUserId) => ConnectionRequest.exists({
         { fromUserId: otherUserId, toUserId: userId }
     ],
     status: "accepted"
+})
+
+// before /chat/:userId, which would otherwise take "unread" for a userId
+chatRouter.get("/chat/unread", UserAuth, async (req, res) => {
+    try {
+        const conversations = await getUnreadConversations(req.user._id)
+        const data = conversations.map(({ user, count }) => ({ userId: user._id, count }))
+        res.json({ data, total: data.reduce((sum, { count }) => sum + count, 0) })
+    } catch (err) {
+        res.status(400).send("Error : " + err.message)
+    }
+})
+
+chatRouter.post("/chat/:userId/read", UserAuth, async (req, res) => {
+    try {
+        const loggedInUserId = req.user._id;
+        const otherUserId = req.params.userId;
+        const { upTo } = req.body || {};
+
+        if (!isObjectId(otherUserId)) {
+            return res.status(400).json({ message: "Invalid userId" })
+        }
+        if (!isObjectId(upTo)) {
+            return res.status(400).json({ message: "Invalid upTo" })
+        }
+        if (!(await isConnected(loggedInUserId, otherUserId))) {
+            return res.status(403).json({ message: "You can only chat with your connections" })
+        }
+
+        // only received messages, and none newer than upTo. updatedAt is kept,
+        // because the sender sees it
+        await Message.updateMany(
+            { fromUserId: otherUserId, toUserId: loggedInUserId, unread: true, _id: { $lte: upTo } },
+            { $unset: { unread: 1 } },
+            { timestamps: false }
+        )
+        res.json({ message: "Messages marked as read" })
+    } catch (err) {
+        res.status(400).send("Error : " + err.message)
+    }
 })
 
 chatRouter.post("/chat/:userId", UserAuth, async (req, res) => {
@@ -35,7 +76,7 @@ chatRouter.post("/chat/:userId", UserAuth, async (req, res) => {
             return res.status(403).json({ message: "You can only chat with your connections" })
         }
 
-        const data = await Message.create({ fromUserId, toUserId, text })
+        const data = await Message.create({ fromUserId, toUserId, text, unread: true })
         res.status(201).json({ message: "Message sent", data })
     } catch (err) {
         res.status(400).send("Error : " + err.message)
