@@ -7,6 +7,8 @@ const ConnectionRequest = require("../src/models/connectionRequest")
 const Message = require("../src/models/message")
 const Project = require("../src/models/project")
 const Sprint = require("../src/models/sprint")
+const Block = require("../src/models/block")
+const Report = require("../src/models/report")
 const { isUsernameClash } = require("../src/utils/username")
 
 // .test is reserved, so no real mailbox can have these addresses
@@ -206,6 +208,8 @@ const cleanSeed = async () => {
     await Message.deleteMany(involved)
     await Project.deleteMany({ ownerId: { $in: ids } })
     await Sprint.deleteMany({ $or: [{ inviterId: { $in: ids } }, { inviteeId: { $in: ids } }] })
+    await Block.deleteMany({ $or: [{ blockerId: { $in: ids } }, { blockedId: { $in: ids } }] })
+    await Report.deleteMany({ $or: [{ reporterId: { $in: ids } }, { reportedId: { $in: ids } }] })
     await User.deleteMany({ _id: { $in: ids } })
     return ids.length
 }

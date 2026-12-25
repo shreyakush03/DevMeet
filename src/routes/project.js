@@ -6,6 +6,7 @@ const Project = require("../models/project")
 const ConnectionRequest = require("../models/connectionRequest")
 const { isVerificationRequired } = require("../utils/verification")
 const { ADULT_FILTER } = require("../utils/age")
+const { getHiddenIds } = require("../utils/block")
 
 const EDITABLE_FIELDS = ["title", "description", "techStack", "repoUrl", "liveUrl"]
 const OWNER_SAFE_DATA = "firstName lastName username photoUrl"
@@ -25,7 +26,7 @@ const getConnectionIds = async (userId) => {
 }
 
 // projects of the user's connections and of everyone with a public account, newest first.
-// Only those of adults
+// Only those of adults, and none across a block
 projectRouter.get("/feed/projects", UserAuth, async (req, res) => {
     try {
         const userId = req.user._id
@@ -41,9 +42,12 @@ projectRouter.get("/feed/projects", UserAuth, async (req, res) => {
             // not equal to false, so that users without the field stay
             publicFilter.emailVerified = { $ne: false }
         }
-        const connectionIds = await getConnectionIds(userId)
-        const ownerIds = await User.find({ ...ADULT_FILTER, $or: [{ _id: { $in: connectionIds } }, publicFilter] })
-            .distinct("_id")
+        const [connectionIds, hiddenIds] = await Promise.all([getConnectionIds(userId), getHiddenIds(userId)])
+        const ownerIds = await User.find({
+            ...ADULT_FILTER,
+            _id: { $nin: hiddenIds },
+            $or: [{ _id: { $in: connectionIds } }, publicFilter]
+        }).distinct("_id")
 
         const filter = { ownerId: { $in: ownerIds } }
         if (before) {

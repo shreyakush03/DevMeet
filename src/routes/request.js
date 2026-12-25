@@ -5,6 +5,7 @@ const { UserAuth } = require("../middlewares/auth")
 const ConnectionRequest = require("../models/connectionRequest")
 const { isVerificationRequired } = require("../utils/verification")
 const { isAdult, MINOR_FILTER } = require("../utils/age")
+const { isBlocked } = require("../utils/block")
 
 requestRouter.post("/request/send/:status/:toUserId",
     UserAuth,
@@ -21,8 +22,10 @@ requestRouter.post("/request/send/:status/:toUserId",
                 return res.status(400).send("Invalid status type " + status)
             }
             const toUser = await User.findById(toUserId)
-            // unverified users, and those without an adult age, are treated like nonexistent ones
-            if (!toUser || !isAdult(toUser.age) || (isVerificationRequired() && toUser.emailVerified === false)) {
+            // unverified users, those without an adult age and those across a block
+            // are treated like nonexistent ones
+            if (!toUser || !isAdult(toUser.age) || (isVerificationRequired() && toUser.emailVerified === false)
+                || await isBlocked(fromUserId, toUser._id)) {
                 return res.status(404).json({
                     message: "User does not exists"
                 })
@@ -82,9 +85,10 @@ requestRouter.post("/request/review/:status/:requestId",
                 status: "interested"
             })
 
-            // a minor's request is hidden, so it can't be answered either
-            const hidden = connectionRequest &&
+            // a request from a minor or across a block is hidden, so it can't be answered either
+            const hidden = connectionRequest && (
                 await User.exists({ _id: connectionRequest.fromUserId, ...MINOR_FILTER })
+                || await isBlocked(loggedIn._id, connectionRequest.fromUserId))
             if (!connectionRequest || hidden) {
                 return res
                     .status(404)

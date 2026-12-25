@@ -6,6 +6,7 @@ const ConnectionRequest = require("../models/connectionRequest")
 const User = require("../models/user")
 const { MINOR_FILTER } = require("../utils/age")
 const { getUnreadConversations } = require("../utils/unread")
+const { getHiddenIds } = require("../utils/block")
 
 const MAX_LISTED = 10
 const USER_SAFE_DATA = "firstName lastName username photoUrl"
@@ -25,22 +26,24 @@ notificationRouter.get("/notifications", UserAuth, async (req, res) => {
         const answered = { inviterId: userId, unseenAnswerAt: { $exists: true } }
         const requested = { toUserId: userId, status: "interested" }
 
-        // minors are left out of the lists and the counts alike
-        const others = (await Promise.all([
+        // minors and those across a block are left out of the lists and the counts alike
+        const [hiddenIds, ...others] = await Promise.all([
+            getHiddenIds(userId),
             Sprint.distinct("inviterId", invited),
             Sprint.distinct("inviteeId", answered),
             ConnectionRequest.distinct("fromUserId", requested)
-        ])).flat()
-        const minorIds = await User.find({ _id: { $in: others }, ...MINOR_FILTER }).distinct("_id")
-        invited.inviterId = { $nin: minorIds }
-        answered.inviteeId = { $nin: minorIds }
-        requested.fromUserId = { $nin: minorIds }
+        ])
+        const minorIds = await User.find({ _id: { $in: others.flat() }, ...MINOR_FILTER }).distinct("_id")
+        const excluded = [...minorIds, ...hiddenIds]
+        invited.inviterId = { $nin: excluded }
+        answered.inviteeId = { $nin: excluded }
+        requested.fromUserId = { $nin: excluded }
 
         const [invitations, answers, requests, conversations, ...counts] = await Promise.all([
             newest(Sprint.find(invited).populate("inviterId", USER_SAFE_DATA), { _id: -1 }),
             newest(Sprint.find(answered).populate("inviteeId", USER_SAFE_DATA), { unseenAnswerAt: -1 }),
             newest(ConnectionRequest.find(requested).populate("fromUserId", USER_SAFE_DATA), { _id: -1 }),
-            getUnreadConversations(userId),
+            getUnreadConversations(userId, hiddenIds),
             Sprint.countDocuments(invited),
             Sprint.countDocuments(answered),
             ConnectionRequest.countDocuments(requested)

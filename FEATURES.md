@@ -24,6 +24,7 @@ Status of every DevTinder (DevMeet) feature, across the backend and the frontend
 | Unread message counts | Done | Done. Refreshed every 15 seconds |
 | Change password | Done | Done. Logs out other devices |
 | Forgot password | Done. Real emails need a domain verified in Resend | Done |
+| Block, report and unmatch | Done. `npm run reports` lists reports | Done |
 | Email verification | On hold (`REQUIRE_EMAIL_VERIFICATION`) | On hold. Its pages expect different endpoints than the backend has |
 
 For development: `npm run seed` adds dummy users, `npm run seed:clean` removes them.
@@ -31,9 +32,8 @@ For development: `npm run seed` adds dummy users, `npm run seed:clean` removes t
 ## Next
 
 1. Instant delivery and online status
-2. Block, report and unmatch
-3. Photo upload
-4. Better matching: similar skills first
+2. Photo upload
+3. Better matching: similar skills first
 
 ## Before launch
 

@@ -6,14 +6,16 @@ const Message = require("../models/message")
 const User = require("../models/user")
 const { MINOR_FILTER } = require("../utils/age")
 const { getUnreadConversations } = require("../utils/unread")
+const { isBlocked } = require("../utils/block")
 
 const MAX_TEXT_LENGTH = 2000
 
 const isObjectId = (value) => typeof value === "string" && /^[0-9a-f]{24}$/i.test(value)
 
-// only users with an accepted connection request can chat, and nobody with a minor
+// only users with an accepted connection request can chat, nobody with a minor,
+// and nobody across a block
 const isConnected = async (userId, otherUserId) => {
-    const [connection, minor] = await Promise.all([
+    const [connection, minor, blocked] = await Promise.all([
         ConnectionRequest.exists({
             $or: [
                 { fromUserId: userId, toUserId: otherUserId },
@@ -21,9 +23,10 @@ const isConnected = async (userId, otherUserId) => {
             ],
             status: "accepted"
         }),
-        User.exists({ _id: otherUserId, ...MINOR_FILTER })
+        User.exists({ _id: otherUserId, ...MINOR_FILTER }),
+        isBlocked(userId, otherUserId)
     ])
-    return Boolean(connection) && !minor
+    return Boolean(connection) && !minor && !blocked
 }
 
 // before /chat/:userId, which would otherwise take "unread" for a userId

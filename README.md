@@ -63,6 +63,18 @@ What others see:
 
 Nothing is deleted.
 
+## Block, report and unmatch
+
+**Block.** A block hides two people from each other, whichever of them made it: `/feed`, `/feed/projects`, `/user/connection`, `/user/requests/received`, `/chat/unread`, `/notifications` and `/sprints` leave the other out. Acting on them answers as if the user, request or connection didn't exist (`404` for `/request/send`, `/request/review` and `/sprints/:id`, `403` for chat and sprint invitations), so a block is never revealed. The connection and messages are kept, and unblocking brings them back. An open sprint between the two is cancelled, which counts against neither track record, and stays cancelled.
+
+**Unmatch.** `DELETE /connections/:userId` marks the accepted request as `rejected`, so the two don't return to each other's feed and can't send new requests, and cancels their open sprint. Messages are kept but can't be read. Finished sprints stay visible, as do the projects of a public account.
+
+**Report.** `POST /reports` takes `{userId, reason, details?, block?}`. `reason` is `spam`, `harassment`, `fake_profile`, `inappropriate`, `underage` or `other`; `details` is up to 1000 characters and required for `other`; `block: true` also blocks. Anyone can be reported, also across a block, and they are never told. Each user can send 10 an hour (failed requests count too; kept in memory).
+
+Reports are read on the server with `npm run reports`, which lists the open ones, oldest first, and closed with `npm run reports -- --close <id>`. It works on whichever database `DB_CONNECTION_STRING` names and prints no email addresses.
+
+These endpoints answer errors as `{message}`: `400` for an invalid request (`Invalid userId`, blocking or reporting yourself), `404` `User not found` or `Connection not found`, `429` over the report limit and `500` `Please try again later`.
+
 ## Usernames
 
 Signup requires a unique `username`: 3-20 letters, numbers or `_`, starting with a letter. It is stored in lowercase, so it is unique regardless of case. `admin`, `root`, `support`, `devmeet`, `api`, `null`, `undefined` and `me` are reserved and reported as taken.
@@ -75,7 +87,7 @@ Accounts created before usernames existed have none and keep working. They can a
 
 `npm run seed` adds 12 developer profiles to a local database, such as `asha@devmeet.test` (username `asha`), all with the password `Dummy@1234`, and prints the logins. `asha` and `ravi` are connected and have a short chat whose last message `ravi` hasn't read, and `asha` has 3 pending requests. Six of them have a project, three of those on public accounts. There are three [trial sprints](#trial-sprints): a shipped and an active one between `asha` and `ravi`, and a shipped one between `kabir` and `zoya`, who aren't connected. Running it again adds no duplicates and leaves other accounts alone; if a real user has one of the usernames, the dummy gets a variant such as `asha_dev`.
 
-`npm run seed:clean` removes the `@devmeet.test` users, and their projects, sprints, requests and messages.
+`npm run seed:clean` removes the `@devmeet.test` users, and their projects, sprints, requests, messages, blocks and reports.
 
 Both refuse to run when `NODE_ENV` is `production` or `DB_CONNECTION_STRING` doesn't point at `localhost`, `127.0.0.1` or `[::1]`.
 
@@ -209,6 +221,7 @@ Each IP can call the endpoint 60 times per 15 minutes.
 | `npm run dev` | Run with auto-reload |
 | `npm run seed` | Add [dummy users](#dummy-users) to a local database |
 | `npm run seed:clean` | Remove the dummy users |
+| `npm run reports` | List open [reports](#block-report-and-unmatch); `-- --close <id>` closes one |
 | `npm test` | Run the tests against an in-memory MongoDB (downloads a MongoDB binary on first run) |
 
 ## Endpoints
@@ -235,6 +248,11 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | POST | `/request/review/:status/:requestId` | Yes | `status`: `accepted` or `rejected` |
 | GET | `/user/requests/received` | Yes | Pending requests sent to you |
 | GET | `/user/connection` | Yes | Your matches |
+| DELETE | `/connections/:userId` | Yes | [Unmatch](#block-report-and-unmatch) |
+| GET | `/blocks` | Yes | `{data}`: users you [blocked](#block-report-and-unmatch), newest first |
+| POST | `/blocks` | Yes | `{userId}`. Block a user |
+| DELETE | `/blocks/:userId` | Yes | Unblock a user |
+| POST | `/reports` | Yes | `{userId, reason, details?, block?}`. [Report a user](#block-report-and-unmatch) |
 | GET | `/feed?page=&limit=&q=&skills=&gender=&minAge=&maxAge=` | Yes | Users you have no request with (`limit` up to 50), optionally [searched and filtered](#search-and-filters) |
 | GET | `/feed/projects?limit=&before=` | Yes | [Projects](#projects) of connections and public accounts, newest first, each with its `owner` and `isConnection`. `limit` 1-50 (default 10). Pass `nextCursor` as `before` for older ones |
 | GET | `/projects/mine` | Yes | Your projects |

@@ -8,6 +8,7 @@ const { isVerificationRequired } = require("../utils/verification")
 const { getSprintRecords, withSprintRecords } = require("../utils/sprintRecord")
 const { getFeedFilters } = require("../utils/feedFilter")
 const { ADULT_FILTER, isMinor } = require("../utils/age")
+const { getHiddenIds } = require("../utils/block")
 
 const USER_SAFE_DATA = "firstName lastName username photoUrl age gender about skills"
 
@@ -18,6 +19,7 @@ userRouter.get("/user/requests/received",
             const loggedInUser = req.user;
             const connectionRequest = await ConnectionRequest.find({
                 toUserId: loggedInUser._id,
+                fromUserId: { $nin: await getHiddenIds(loggedInUser._id) },
                 status: "interested"
             }).populate("fromUserId", USER_SAFE_DATA)
 
@@ -43,7 +45,11 @@ userRouter.get("/user/connection",
     async (req, res) => {
         try {
             const loggedIn = req.user;
+            // the user's own id is never among them, so this hides the other side only
+            const hiddenIds = await getHiddenIds(loggedIn._id)
             const connectionRequest = await ConnectionRequest.find({
+                fromUserId: { $nin: hiddenIds },
+                toUserId: { $nin: hiddenIds },
                 $or: [
                     { toUserId: loggedIn._id, status: "accepted" },
                     { fromUserId: loggedIn._id, status: "accepted" },
@@ -89,13 +95,16 @@ userRouter.get("/feed",
             // before the database is asked anything, as it throws on invalid parameters
             const searchFilters = getFeedFilters(req.query)
 
-            const connectionRequest = await ConnectionRequest.find({
-                $or: [{ fromUserId: loggedInUser._id }, { toUserId: loggedInUser._id }]
-            })
-                .select("fromUserId  toUserId");
+            const [connectionRequest, hiddenIds] = await Promise.all([
+                ConnectionRequest.find({
+                    $or: [{ fromUserId: loggedInUser._id }, { toUserId: loggedInUser._id }]
+                })
+                    .select("fromUserId  toUserId"),
+                getHiddenIds(loggedInUser._id)
+            ]);
 
 
-            const hideUserFromFeed = new Set();
+            const hideUserFromFeed = new Set(hiddenIds.map(String));
             connectionRequest.forEach((req) => {
                 hideUserFromFeed.add(req.fromUserId.toString());
                 hideUserFromFeed.add(req.toUserId.toString())

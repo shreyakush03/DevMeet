@@ -6,6 +6,7 @@ const User = require("../models/user")
 const Sprint = require("../models/sprint")
 const ConnectionRequest = require("../models/connectionRequest")
 const { NOT_MINOR_FILTER, MINOR_FILTER } = require("../utils/age")
+const { getHiddenIds, isBlocked } = require("../utils/block")
 
 const { DAY_MS, DURATIONS, OPEN_STATUSES, MIN_TASKS, MAX_TASKS, MAX_GOAL, MAX_TASK_TEXT, MAX_CHECK_IN, isLink } = Sprint
 const PARTNER_SAFE_DATA = "firstName lastName username photoUrl"
@@ -27,6 +28,10 @@ const getMinorIds = async (filter) => {
     ])).flat()
     return User.find({ _id: { $in: memberIds }, ...MINOR_FILTER }).distinct("_id")
 }
+
+// whose sprints the user may not see: minors among the matching ones, and everyone across a block
+const getHiddenMemberIds = async (userId, filter) =>
+    (await Promise.all([getMinorIds(filter), getHiddenIds(userId)])).flat()
 
 const populateMembers = (query) => query
     .populate("inviterId", PARTNER_SAFE_DATA)
@@ -89,7 +94,11 @@ const withSprint = (handler) => handle(async (req, res) => {
     if (!isObjectId(id)) {
         return fail(res, 400, "Invalid sprint id")
     }
-    if ((await getMinorIds({ _id: id })).length) {
+    const hiddenIds = await getHiddenMemberIds(req.user._id, { _id: id })
+    const hidden = hiddenIds.length && await Sprint.exists({
+        _id: id, $or: [{ inviterId: { $in: hiddenIds } }, { inviteeId: { $in: hiddenIds } }]
+    })
+    if (hidden) {
         return notFound(res)
     }
     await Sprint.expireOverdue({ _id: id })
@@ -155,15 +164,20 @@ sprintRouter.post("/sprints", UserAuth, sprintLimiter, handle(async (req, res) =
     }
     const { goal, durationDays, tasks } = req.body
     const partnerId = req.body.userId.toLowerCase()
-    const [connected, partnerAllowed] = await Promise.all([
-        ConnectionRequest.exists({
-            $or: [{ fromUserId: userId, toUserId: partnerId }, { fromUserId: partnerId, toUserId: userId }],
-            status: "accepted"
-        }),
-        User.exists({ _id: partnerId, ...NOT_MINOR_FILTER })
-    ])
-    if (!connected || !partnerAllowed) {
-        return fail(res, 403, "You can only start a sprint with a connection")
+    const canInvite = async () => {
+        const [connected, partnerAllowed, blocked] = await Promise.all([
+            ConnectionRequest.exists({
+                $or: [{ fromUserId: userId, toUserId: partnerId }, { fromUserId: partnerId, toUserId: userId }],
+                status: "accepted"
+            }),
+            User.exists({ _id: partnerId, ...NOT_MINOR_FILTER }),
+            isBlocked(userId, partnerId)
+        ])
+        return Boolean(connected && partnerAllowed && !blocked)
+    }
+    const refuse = () => fail(res, 403, "You can only start a sprint with a connection")
+    if (!(await canInvite())) {
+        return refuse()
     }
 
     const pairKey = Sprint.getPairKey(userId, partnerId)
@@ -196,6 +210,11 @@ sprintRouter.post("/sprints", UserAuth, sprintLimiter, handle(async (req, res) =
         await Sprint.deleteOne({ _id: sprint._id, status: "invited" })
         return fail(res, 409, CAP_MESSAGE)
     }
+    // and the connection, because a block or unmatch made meanwhile had no sprint to cancel yet
+    if (!(await canInvite())) {
+        await Sprint.deleteOne({ _id: sprint._id })
+        return refuse()
+    }
     res.status(201).json({ message: "Invitation sent", data: await load(sprint._id, userId) })
 }))
 
@@ -209,8 +228,8 @@ sprintRouter.get("/sprints", UserAuth, handle(async (req, res) => {
     limit = Number.isNaN(limit) ? 20 : Math.min(Math.max(limit, 1), 50)
 
     await Sprint.expireOverdue(memberFilter(userId))
-    const minorIds = await getMinorIds(memberFilter(userId))
-    const filter = { ...memberFilter(userId), inviterId: { $nin: minorIds }, inviteeId: { $nin: minorIds } }
+    const hiddenIds = await getHiddenMemberIds(userId, memberFilter(userId))
+    const filter = { ...memberFilter(userId), inviterId: { $nin: hiddenIds }, inviteeId: { $nin: hiddenIds } }
     if (before) {
         filter._id = { $lt: before }
     }

@@ -33,6 +33,7 @@ const passwordRouter = require("./routes/password");
 const projectRouter = require("./routes/project");
 const sprintRouter = require("./routes/sprint");
 const notificationRouter = require("./routes/notification");
+const safetyRouter = require("./routes/safety");
 
 app.get("/", (req, res) => {
     res.send("Welcome to DevTinder API Server!");
@@ -50,6 +51,7 @@ app.use("/", usernameRouter);
 app.use("/", projectRouter);
 app.use("/", sprintRouter);
 app.use("/", notificationRouter);
+app.use("/", safetyRouter);
 
 const connectDb = require("./config/database");
 const { isVerificationRequired } = require("./utils/verification");

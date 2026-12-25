@@ -151,6 +151,21 @@ const resetLimiter = rateLimit({
     handler: tooManyRequests
 })
 
+const reportStore = new MemoryStore()
+
+// by user, so it must come after UserAuth
+const reportLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 10,
+    store: reportStore,
+    keyGenerator: (req) => String(req.user._id),
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).json({ message: "Too many reports. Please try again later" })
+    }
+})
+
 module.exports = {
     signupLimiter, signupStore,
     resendLimiter, resendStore,
@@ -159,5 +174,6 @@ module.exports = {
     sprintLimiter, sprintStore,
     passwordLimiter, passwordStore,
     forgotLimiter, forgotStore,
-    resetLimiter, resetStore
+    resetLimiter, resetStore,
+    reportLimiter, reportStore
 }
