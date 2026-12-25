@@ -19,13 +19,13 @@ npm run dev
 | --- | --- |
 | `PORT` | Server port (default `7777`) |
 | `DB_CONNECTION_STRING` | MongoDB connection string. If the connection fails, `mongodb://127.0.0.1:27017/devTinder` is used |
-| `FRONTEND_URL` | Origin allowed by CORS, with credentials |
+| `FRONTEND_URL` | Origin allowed by CORS, with credentials, and the site that [password reset](#forgot-password) links point at (default `http://localhost:5173` for those) |
 | `JWT_SECRET` | Secret used to sign login tokens. Required |
 | `NODE_ENV` | Set to `production` to send the cookie with `Secure` and `SameSite=None` (requires HTTPS) |
 | `REQUIRE_EMAIL_VERIFICATION` | Set to `true` to turn [email verification](#email-verification) on. Off by default, and for any other value |
 | `APP_URL` | Public URL of this API, used in verification links (default `http://localhost:<PORT>`). Required in production when verification is on |
-| `RESEND_API_KEY` | [Resend](https://resend.com) API key for the verification email. Required in production when verification is on. When empty elsewhere, the link is printed to the console |
-| `EMAIL_FROM` | Sender address (default `DevMeet <onboarding@resend.dev>`). Required in production when verification is on |
+| `RESEND_API_KEY` | [Resend](https://resend.com) API key for the verification and [password reset](#forgot-password) emails. Required in production when verification is on, and needed there for password reset either way. When empty elsewhere, the link is printed to the console |
+| `EMAIL_FROM` | Sender address of both emails (default `DevMeet <onboarding@resend.dev>`). Required in production when verification is on |
 | `SIGNUP_LIMIT` | Accounts one IP can create per hour (default `5` in production, `100` otherwise). Failed signups don't count |
 | `TRUST_PROXY` | Number of proxies in front of the server, usually `1` on hosts such as Render. Leave unset when there is none |
 | `GOOGLE_CLIENT_ID` | OAuth client ID for [Google login](#continue-with-google). Optional: without it `POST /auth/google` answers `503` |
@@ -139,6 +139,24 @@ Errors are `{message, code}`, and a wrong password is never a `401`:
 
 The user's own JSON (both logins, `/profile/view`, `PATCH /profile/edit` and this endpoint) has `hasPassword`, so the client knows whether to ask for the current password.
 
+## Forgot password
+
+`POST /password/forgot` takes `{emailId}` and, for any string, answers `200` with the same message whether or not the account exists, so it doesn't reveal who has registered. An account gets a mail at most once in 5 minutes. Google-only accounts are included and set their first password this way.
+
+The mail links to `<FRONTEND_URL>/reset-password#token=…`; the token is after the `#`, so it isn't sent to any server by opening the page. The link is valid for 1 hour and works once. A new request replaces the old link. Changing the password, or a [Google login](#continue-with-google) taking the account over, ends it too.
+
+The page sends `{token, newPassword}` to `POST /password/reset`, with the same password rule as [changing it](#passwords). This doesn't log in: it clears the cookie, ends every session of the account and marks the email as verified.
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | | `emailId` is missing (`/password/forgot`) |
+| 400 | `WEAK_PASSWORD` | `newPassword` is not strong or is too long. The link stays usable |
+| 400 | `INVALID_LINK` | The token is malformed, unknown, used or expired |
+| 429 | `TOO_MANY_REQUESTS` | Per IP: 10 forgot requests an hour, 30 resets in 15 minutes. Counts are kept in memory |
+| 500 | `SERVER_ERROR` | Try again later |
+
+Outside production every reset link is also printed to the console, and addresses ending in `.test` (the [dummy users](#dummy-users)) get no mail. In production the link is never printed, and without `RESEND_API_KEY` no mail goes out: an error is logged, while the answer stays the same. Set `FRONTEND_URL` there too, or the links point at `localhost`. [Resend's sender limit](#environment-variables) applies to these mails as well.
+
 ## Continue with Google
 
 The frontend gets an ID token from Google Identity Services and posts it to `POST /auth/google` as `{credential}`. The server verifies it and answers like `/login`: the same cookie and user. No client secret or redirect is needed.
@@ -207,6 +225,8 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | POST | `/verify-email?token=` | | Verify the account. The link works once |
 | POST | `/verify-email/resend` | | `{emailId}`. New link; the old one stops working. At most one a minute per account and 10 requests an hour per IP |
 | POST | `/auth/google` | | `{credential}`. [Log in or sign up with Google](#continue-with-google) |
+| POST | `/password/forgot` | | `{emailId}`. Mail a link to [reset the password](#forgot-password) |
+| POST | `/password/reset` | | `{token, newPassword}`. [Set a new password](#forgot-password) with the mailed token |
 | POST | `/logout` | | Clear the cookie |
 | GET | `/profile/view` | Yes | Your profile |
 | PATCH | `/profile/edit` | Yes | Any of `firstName`, `lastName`, `username`, `age`, `gender`, `about`, `skills`, `photoUrl`, `isPublic`. See [adults only](#adults-only-18) for `age` |

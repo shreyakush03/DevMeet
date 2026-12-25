@@ -29,6 +29,7 @@ const chatRouter = require("./routes/chat");
 const usernameRouter = require("./routes/username");
 const verifyRouter = require("./routes/verify");
 const googleRouter = require("./routes/google");
+const passwordRouter = require("./routes/password");
 const projectRouter = require("./routes/project");
 const sprintRouter = require("./routes/sprint");
 const notificationRouter = require("./routes/notification");
@@ -40,6 +41,7 @@ app.get("/", (req, res) => {
 app.use("/", authRouter);
 app.use("/", verifyRouter);
 app.use("/", googleRouter);
+app.use("/", passwordRouter);
 app.use("/", profileRouter);
 app.use("/", requestRouter);
 app.use("/", userRouter);

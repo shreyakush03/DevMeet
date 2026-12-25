@@ -124,11 +124,40 @@ const refundUnlessWrongPassword = (req, res, next) => {
 
 const passwordLimiter = [refundUnlessWrongPassword, countPasswordAttempts]
 
+const tooManyRequests = (req, res) => {
+    res.status(429).json({ message: "Too many requests. Please try again later", code: "TOO_MANY_REQUESTS" })
+}
+
+const forgotStore = new MemoryStore()
+
+// every request counts: they all get the same answer, whether mail is sent or not
+const forgotLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 10,
+    store: forgotStore,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: tooManyRequests
+})
+
+const resetStore = new MemoryStore()
+
+const resetLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    store: resetStore,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: tooManyRequests
+})
+
 module.exports = {
     signupLimiter, signupStore,
     resendLimiter, resendStore,
     googleLimiter, googleStore,
     usernameLimiter, usernameStore,
     sprintLimiter, sprintStore,
-    passwordLimiter, passwordStore
+    passwordLimiter, passwordStore,
+    forgotLimiter, forgotStore,
+    resetLimiter, resetStore
 }

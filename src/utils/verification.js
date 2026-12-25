@@ -12,9 +12,11 @@ const hashToken = (token) => crypto.createHash("sha256").update(token).digest("h
 // rejects arrays and objects, so that query operators can't be injected
 const isToken = (value) => typeof value === "string" && /^[0-9a-f]{64}$/i.test(value)
 
+const createToken = () => crypto.randomBytes(32).toString("hex")
+
 // a new token, and the fields to store for it
 const createVerification = () => {
-    const token = crypto.randomBytes(32).toString("hex")
+    const token = createToken()
     const now = Date.now()
 
     return {
@@ -38,6 +40,7 @@ module.exports = {
     RESEND_COOLDOWN_MS,
     hashToken,
     isToken,
+    createToken,
     createVerification,
     getExpiredSignupFilter
 }

@@ -7,6 +7,7 @@ const { verifyGoogleToken } = require("../utils/googleToken")
 const { getCookieOptions } = require("../utils/cookie")
 const { getSameInboxFilter } = require("../utils/emailKey")
 const { generateUsername, isUsernameClash } = require("../utils/username")
+const { RESET_FIELDS } = require("../utils/password")
 
 // only for these, or a Workspace domain (hd claim), is Google the owner of the inbox
 const GOOGLE_DOMAINS = ["gmail.com", "googlemail.com"]
@@ -75,10 +76,10 @@ const updateAccount = (user, claims, filter, update) => {
 }
 
 // The account never proved ownership of the inbox, so whoever set its password
-// loses it, and their sessions end. The conditions are repeated, so null is returned if it changed meanwhile
+// loses it, and their sessions and reset link end. The conditions are repeated, so null is returned if it changed meanwhile
 const takeOver = (user, claims) => {
     const set = { googleId: claims.sub, emailVerified: true }
-    const unset = { password: 1, verifyTokenHash: 1, verifyTokenExpires: 1, verifyEmailSentAt: 1 }
+    const unset = { ...RESET_FIELDS, password: 1, verifyTokenHash: 1, verifyTokenExpires: 1, verifyEmailSentAt: 1 }
     for (const [field, value] of Object.entries(getProfile(claims))) {
         if (value === undefined) {
             unset[field] = 1

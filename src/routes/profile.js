@@ -2,12 +2,12 @@ const express = require("express")
 const { UserAuthAnyAge } = require("../middlewares/auth");
 const User = require("../models/user")
 const bcrypt = require("bcrypt")
-const validator = require("validator")
 const { ValidateEditProfileData } = require("../utils/validation")
 const { USERNAME_TAKEN_MESSAGE, getUsernameError, isUsernameClash } = require("../utils/username")
 const { withSprintRecords } = require("../utils/sprintRecord")
 const { passwordLimiter } = require("../middlewares/rateLimit")
 const { getCookieOptions } = require("../utils/cookie")
+const { WEAK_PASSWORD, isAcceptablePassword, RESET_FIELDS } = require("../utils/password")
 const { UNDER_AGE, isMinor, getAgeError } = require("../utils/age")
 const profileRouter = express.Router();
 
@@ -72,9 +72,6 @@ profileRouter.patch("/profile/edit", UserAuthAnyAge, async (req, res) => {
     }
 })
 
-// bcrypt ignores everything after this
-const MAX_PASSWORD_BYTES = 72
-
 // never 401: the frontend takes that as the end of the session
 const passwordError = (res, code, message) => res.status(400).json({ message, code })
 
@@ -83,9 +80,8 @@ const wrongCurrentPassword = (res) => passwordError(res, "CURRENT_PASSWORD_WRONG
 profileRouter.patch("/profile/password", UserAuthAnyAge, passwordLimiter, async (req, res) => {
     try {
         const { currentPassword, newPassword } = req.body || {};
-        if (typeof newPassword !== "string" || !validator.isStrongPassword(newPassword) ||
-            Buffer.byteLength(newPassword) > MAX_PASSWORD_BYTES) {
-            return passwordError(res, "WEAK_PASSWORD", "Enter a strong password of at most 72 bytes")
+        if (!isAcceptablePassword(newPassword)) {
+            return res.status(400).json(WEAK_PASSWORD)
         }
         const user = req.user
         // Google users set their first password without a current one
@@ -101,10 +97,14 @@ profileRouter.patch("/profile/password", UserAuthAnyAge, passwordLimiter, async 
         }
 
         // only if the password is still the one checked above (null: still none).
-        // Raising sessionVersion ends every session issued so far
+        // Raising sessionVersion ends every session issued so far, and a mailed reset link dies
         const updated = await User.findOneAndUpdate(
             { _id: user._id, password: user.password || null },
-            { $set: { password: await bcrypt.hash(newPassword, 10) }, $inc: { sessionVersion: 1 } },
+            {
+                $set: { password: await bcrypt.hash(newPassword, 10) },
+                $inc: { sessionVersion: 1 },
+                $unset: RESET_FIELDS
+            },
             { returnDocument: "after" }
         )
         if (!updated) {

@@ -29,6 +29,32 @@ const buildVerificationEmail = (firstName, link) => {
     }
 }
 
+// errors are logged, never thrown. label names the mail in the log
+const sendMail = async (label, apiKey, emailId, content) => {
+    try {
+        const res = await fetch(RESEND_URL, {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${apiKey}`,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                from: process.env.EMAIL_FROM || DEFAULT_FROM,
+                to: [emailId],
+                ...content
+            }),
+            signal: AbortSignal.timeout(10000)
+        })
+
+        if (!res.ok) {
+            const { message } = await res.json().catch(() => ({}))
+            console.error(`${label} failed with status ${res.status}: ${redact(message || "no message")}`)
+        }
+    } catch (err) {
+        console.error(`${label} failed: ` + redact(err.message))
+    }
+}
+
 // never rejects, so callers can fire and forget
 const sendVerificationEmail = async ({ firstName, emailId }, token) => {
     try {
@@ -42,28 +68,53 @@ const sendVerificationEmail = async ({ firstName, emailId }, token) => {
             }
             return
         }
-
-        const res = await fetch(RESEND_URL, {
-            method: "POST",
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                from: process.env.EMAIL_FROM || DEFAULT_FROM,
-                to: [emailId],
-                ...buildVerificationEmail(firstName, link)
-            }),
-            signal: AbortSignal.timeout(10000)
-        })
-
-        if (!res.ok) {
-            const { message } = await res.json().catch(() => ({}))
-            console.error(`Verification email failed with status ${res.status}: ${redact(message || "no message")}`)
-        }
+        await sendMail("Verification email", apiKey, emailId, buildVerificationEmail(firstName, link))
     } catch (err) {
         console.error("Verification email failed: " + redact(err.message))
     }
 }
 
-module.exports = { sendVerificationEmail, escapeHtml }
+// a fragment, so that the token never reaches server logs. From the environment only, like above
+const getResetLink = (token) => {
+    const base = process.env.FRONTEND_URL || "http://localhost:5173"
+    return `${base.replace(/\/+$/, "")}/reset-password#token=${token}`
+}
+
+const buildPasswordResetEmail = (firstName, link) => {
+    const greeting = `Hi ${firstName},`
+    const body = "Someone asked to reset the DevMeet password for this account."
+    const expiry = "The link expires in 1 hour and works once."
+    const notYou = "If it wasn't you, ignore this email. Your password stays the same."
+
+    return {
+        subject: "Reset your DevMeet password",
+        html: `<p>${escapeHtml(greeting)}</p><p>${body}</p><p><a href="${escapeHtml(link)}">Choose a new password</a></p><p>${expiry}</p><p>${escapeHtml(notYou)}</p>`,
+        text: [greeting, body, `Choose a new password: ${link}`, expiry, notYou].join("\n\n")
+    }
+}
+
+// never rejects. In production the link and token are never printed
+const sendPasswordResetEmail = async ({ firstName, emailId }, token) => {
+    try {
+        const link = getResetLink(token)
+        const isProduction = process.env.NODE_ENV === "production"
+        if (!isProduction) {
+            console.log("Password reset link: " + link)
+        }
+        // reserved, so no mailbox exists. The dummy users have such addresses
+        if (emailId.toLowerCase().endsWith(".test")) {
+            return
+        }
+        const apiKey = process.env.RESEND_API_KEY
+        if (!apiKey) {
+            const report = isProduction ? console.error : console.warn
+            report("RESEND_API_KEY is not set, password reset email skipped")
+            return
+        }
+        await sendMail("Password reset email", apiKey, emailId, buildPasswordResetEmail(firstName, link))
+    } catch (err) {
+        console.error("Password reset email failed: " + redact(err.message))
+    }
+}
+
+module.exports = { sendVerificationEmail, sendPasswordResetEmail, escapeHtml }

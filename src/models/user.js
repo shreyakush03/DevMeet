@@ -57,6 +57,16 @@ const UserSchema = mongoose.Schema(
         verifyEmailSentAt: {
             type: Date
         },
+        // of the "forgot password" link
+        resetTokenHash: {
+            type: String
+        },
+        resetTokenExpires: {
+            type: Date
+        },
+        resetEmailSentAt: {
+            type: Date
+        },
         // Google's id of the user (the "sub" claim), for those who use Google login
         googleId: {
             type: String
@@ -124,6 +134,9 @@ const UserSchema = mongoose.Schema(
                 delete ret.verifyTokenHash;
                 delete ret.verifyTokenExpires;
                 delete ret.verifyEmailSentAt;
+                delete ret.resetTokenHash;
+                delete ret.resetTokenExpires;
+                delete ret.resetEmailSentAt;
                 return ret;
             }
         }
@@ -144,6 +157,9 @@ UserSchema.index({emailId:1, _id:1})
 
 // only accounts waiting for verification have a token
 UserSchema.index({verifyTokenHash:1}, {partialFilterExpression: {verifyTokenHash: {$type: "string"}}})
+
+// only accounts that asked for a password reset have one
+UserSchema.index({resetTokenHash:1}, {partialFilterExpression: {resetTokenHash: {$type: "string"}}})
 
 // only for new users: older accounts that share an inbox must stay editable
 UserSchema.pre("validate", function () {
