@@ -96,10 +96,39 @@ const sprintLimiter = rateLimit({
     }
 })
 
+const passwordStore = new MemoryStore()
+
+// by user, so it must come after UserAuth
+const countPasswordAttempts = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    store: passwordStore,
+    keyGenerator: (req) => String(req.user._id),
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).json({ message: "Too many attempts. Please try again later", code: "TOO_MANY_ATTEMPTS" })
+    }
+})
+
+// counted up front like signups, so concurrent guesses can't exceed the limit.
+// Everything but a wrong current password, which the route marks, gives its slot back
+const refundUnlessWrongPassword = (req, res, next) => {
+    res.once("finish", () => {
+        if (!res.locals.wrongPassword && req.rateLimit) {
+            passwordStore.decrement(req.rateLimit.key)
+        }
+    })
+    next()
+}
+
+const passwordLimiter = [refundUnlessWrongPassword, countPasswordAttempts]
+
 module.exports = {
     signupLimiter, signupStore,
     resendLimiter, resendStore,
     googleLimiter, googleStore,
     usernameLimiter, usernameStore,
-    sprintLimiter, sprintStore
+    sprintLimiter, sprintStore,
+    passwordLimiter, passwordStore
 }

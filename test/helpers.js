@@ -27,7 +27,8 @@ const PASSWORD = "Str0ng!Pass1";
 const useDatabase = () => {
     let server;
     before(async () => {
-        server = await MongoMemoryServer.create();
+        // every test file starts one at the same time, which can take longer than the default 10s
+        server = await MongoMemoryServer.create({ instance: { launchTimeout: 60000 } });
         await mongoose.connect(server.getUri());
         await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
     });

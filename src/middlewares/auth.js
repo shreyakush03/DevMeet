@@ -21,6 +21,10 @@ const UserAuth = async (req, res, next) => {
         if (!user) {
             return res.status(401).send("Error : User not found")
         }
+        // tokens issued before the password changed no longer count
+        if ((decodeData.sessionVersion || 0) !== (user.sessionVersion || 0)) {
+            return res.status(401).send("Error : invalid token")
+        }
         req.user = user;
         next();
     }

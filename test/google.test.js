@@ -47,7 +47,7 @@ const insertLegacy = async (emailId, extra) => User.collection.insertOne({
 });
 
 const assertNoSecrets = (body) => {
-    for (const field of ["password", "googleId", "emailKey", "verifyTokenHash", "verifyTokenExpires", "verifyEmailSentAt"]) {
+    for (const field of ["password", "sessionVersion", "googleId", "emailKey", "verifyTokenHash", "verifyTokenExpires", "verifyEmailSentAt"]) {
         assert.equal(field in body, false, field);
     }
 };
@@ -305,7 +305,7 @@ test("a user without a password can't log in with one, can edit, and can set one
     }
     await request(app).patch("/profile/edit").set("Cookie", cookie).send({ about: "Hi" }).expect(200);
     await request(app).patch("/profile/edit").set("Cookie", cookie).send({ googleId: "g-2" }).expect(400);
-    await request(app).patch("/profile/password").set("Cookie", cookie).send({ password: PASSWORD }).expect(200);
+    await request(app).patch("/profile/password").set("Cookie", cookie).send({ newPassword: PASSWORD }).expect(200);
     await login("al@gmail.com").expect(200);
     await google().expect(200);
 });

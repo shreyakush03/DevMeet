@@ -61,6 +61,10 @@ const UserSchema = mongoose.Schema(
         googleId: {
             type: String
         },
+        // goes up when the sessions issued before must end. Missing counts as 0
+        sessionVersion: {
+            type: Number
+        },
         password: {
             type: String,
             // Google users have none until they set one
@@ -109,7 +113,12 @@ const UserSchema = mongoose.Schema(
         toJSON: {
             // never send the password hash or internal fields to the client
             transform(doc, ret) {
+                // only known when the hash was loaded, so never for other people's data
+                if (doc.isSelected("password")) {
+                    ret.hasPassword = Boolean(doc.password);
+                }
                 delete ret.password;
+                delete ret.sessionVersion;
                 delete ret.emailKey;
                 delete ret.googleId;
                 delete ret.verifyTokenHash;
@@ -146,7 +155,7 @@ UserSchema.pre("validate", function () {
 UserSchema.methods.getJWT = async function(){
    
     const user = this;
-    const token = await jwt.sign({_id: user._id}, process.env.JWT_SECRET, { expiresIn: "7d" })
+    const token = await jwt.sign({_id: user._id, sessionVersion: user.sessionVersion || 0}, process.env.JWT_SECRET, { expiresIn: "7d" })
     return token;
 }
 UserSchema.methods.validatePassword = async function(passwordInputByUser){

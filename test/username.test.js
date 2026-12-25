@@ -105,7 +105,7 @@ test("accounts without a username keep working and saving", async () => {
     const agent = request.agent(app);
     await agent.post("/login").send({ emailId: "old@example.com", password: PASSWORD }).expect(200);
     await agent.patch("/profile/edit").send({ about: "Still here" }).expect(200);
-    await agent.patch("/profile/password").send({ password: PASSWORD }).expect(200);
+    await agent.patch("/profile/password").send({ currentPassword: PASSWORD, newPassword: "N3w!Password" }).expect(200);
     await connect(me, { agent, id: first });
     assert.equal((await me.agent.get("/user/connection").expect(200)).body.data.length, 1);
     assert.equal((await me.agent.get("/feed").expect(200)).body.data.length, 1);

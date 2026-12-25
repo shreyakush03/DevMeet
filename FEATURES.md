@@ -20,7 +20,7 @@ Status of every DevTinder (DevMeet) feature, across the backend and the frontend
 | Notifications | Done | Done |
 | Chat between matches | Done | Done. New messages are fetched every 3 seconds |
 | Unread message counts | Done | Done. Refreshed every 15 seconds |
-| Change password | Done | To do |
+| Change password | Done | Done. Logs out other devices |
 | Email verification | On hold (`REQUIRE_EMAIL_VERIFICATION`) | On hold. Its pages expect different endpoints than the backend has |
 
 For development: `npm run seed` adds dummy users, `npm run seed:clean` removes them.
@@ -28,7 +28,7 @@ For development: `npm run seed` adds dummy users, `npm run seed:clean` removes t
 ## Next
 
 1. Instant delivery and online status
-2. Change password page and forgot password
+2. Forgot password
 3. Search and filters by skill, age and gender
 4. Block, report and unmatch
 5. Photo upload

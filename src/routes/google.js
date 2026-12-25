@@ -75,7 +75,7 @@ const updateAccount = (user, claims, filter, update) => {
 }
 
 // The account never proved ownership of the inbox, so whoever set its password
-// loses it. The conditions are repeated, so null is returned if it changed meanwhile
+// loses it, and their sessions end. The conditions are repeated, so null is returned if it changed meanwhile
 const takeOver = (user, claims) => {
     const set = { googleId: claims.sub, emailVerified: true }
     const unset = { password: 1, verifyTokenHash: 1, verifyTokenExpires: 1, verifyEmailSentAt: 1 }
@@ -87,7 +87,7 @@ const takeOver = (user, claims) => {
         }
     }
     const filter = { _id: user._id, emailVerified: false, googleId: { $exists: false } }
-    return updateAccount(user, claims, filter, { $set: set, $unset: unset })
+    return updateAccount(user, claims, filter, { $set: set, $unset: unset, $inc: { sessionVersion: 1 } })
 }
 
 // keeps password and profile. null is returned if the account changed meanwhile

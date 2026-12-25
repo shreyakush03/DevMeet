@@ -82,6 +82,23 @@ New accounts created with a password must verify their email address before they
 
 Unverified users are left out of the feed and can't be sent requests. Once an unverified account's link has expired, a new signup for that inbox replaces it. Accounts created before verification was added count as verified.
 
+## Passwords
+
+`PATCH /profile/password` takes `{currentPassword, newPassword}`. An account without a password (created with Google) sets its first one with `newPassword` alone. A new password must be strong and at most 72 bytes, the most bcrypt reads.
+
+It answers `{message, user}` with a new login cookie. Every other session of the account ends: its next request gets `401`. The same happens when [Google login](#continue-with-google) takes over an unverified account.
+
+Errors are `{message, code}`, and a wrong password is never a `401`:
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `CURRENT_PASSWORD_WRONG` | `currentPassword` is missing or wrong, or the password changed during the request |
+| 400 | `WEAK_PASSWORD` | `newPassword` is not strong or is too long |
+| 400 | `SAME_PASSWORD` | `newPassword` is the current one |
+| 429 | `TOO_MANY_ATTEMPTS` | 10 wrong current passwords in 15 minutes for this account. Counts are kept in memory |
+
+The user's own JSON (both logins, `/profile/view`, `PATCH /profile/edit` and this endpoint) has `hasPassword`, so the client knows whether to ask for the current password.
+
 ## Continue with Google
 
 The frontend gets an ID token from Google Identity Services and posts it to `POST /auth/google` as `{credential}`. The server verifies it and answers like `/login`: the same cookie and user. No client secret or redirect is needed.
@@ -89,7 +106,7 @@ The frontend gets an ID token from Google Identity Services and posts it to `POS
 - A returning Google user is logged in, even if their Google email has changed.
 - Otherwise the address must be a Gmail or Google Workspace one (`403` if not; sign up with email and password instead).
 - An existing account for that inbox is linked and keeps its password. If it never verified its email, the Google user takes it over and the old password stops working.
-- Without an account, one is created with no password. `PATCH /profile/password` sets one.
+- Without an account, one is created with no password. [`PATCH /profile/password`](#passwords) sets one.
 - `409` when the account can't be linked: several accounts share the inbox, or it belongs to another Google account.
 
 Each IP can call the endpoint 60 times per 15 minutes.
@@ -153,7 +170,7 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | POST | `/logout` | | Clear the cookie |
 | GET | `/profile/view` | Yes | Your profile |
 | PATCH | `/profile/edit` | Yes | Any of `firstName`, `lastName`, `username`, `age`, `gender`, `about`, `skills`, `photoUrl`, `isPublic` |
-| PATCH | `/profile/password` | Yes | `{password}` (must be strong) |
+| PATCH | `/profile/password` | Yes | `{currentPassword, newPassword}`. [Change or set the password](#passwords) |
 | POST | `/request/send/:status/:toUserId` | Yes | `status`: `interested` or `ignored` |
 | POST | `/request/review/:status/:requestId` | Yes | `status`: `accepted` or `rejected` |
 | GET | `/user/requests/received` | Yes | Pending requests sent to you |

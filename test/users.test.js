@@ -9,12 +9,18 @@ const ids = (list) => list.map((user) => user._id);
 
 test("password change validates and then replaces the password", async () => {
     const al = await createUser("Al");
-    for (const body of [{}, { password: "weak" }, { password: 12345678 }, undefined]) {
+    const bodies = [
+        {}, { newPassword: "weak", currentPassword: PASSWORD }, { newPassword: 12345678, currentPassword: PASSWORD },
+        // the old body
+        { password: "N3w!Password" }, undefined
+    ];
+    for (const body of bodies) {
         await al.agent.patch("/profile/password").send(body).expect(400);
     }
 
-    const res = await al.agent.patch("/profile/password").send({ password: "N3w!Password" }).expect(200);
-    assert.equal(res.text, "New password");
+    const res = await al.agent.patch("/profile/password")
+        .send({ currentPassword: PASSWORD, newPassword: "N3w!Password" }).expect(200);
+    assert.equal(res.body.message, "Password changed");
 
     const login = (password) => request(app).post("/login").send({ emailId: al.emailId, password });
     await login(PASSWORD).expect(404);

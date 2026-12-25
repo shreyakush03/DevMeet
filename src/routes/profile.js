@@ -6,6 +6,8 @@ const validator = require("validator")
 const { ValidateEditProfileData } = require("../utils/validation")
 const { USERNAME_TAKEN_MESSAGE, getUsernameError, isUsernameClash } = require("../utils/username")
 const { withSprintRecords } = require("../utils/sprintRecord")
+const { passwordLimiter } = require("../middlewares/rateLimit")
+const { getCookieOptions } = require("../utils/cookie")
 const profileRouter = express.Router();
 
 
@@ -56,19 +58,51 @@ profileRouter.patch("/profile/edit", UserAuth, async (req, res) => {
     }
 })
 
-profileRouter.patch("/profile/password", UserAuth, async (req, res) => {
+// bcrypt ignores everything after this
+const MAX_PASSWORD_BYTES = 72
+
+// never 401: the frontend takes that as the end of the session
+const passwordError = (res, code, message) => res.status(400).json({ message, code })
+
+const wrongCurrentPassword = (res) => passwordError(res, "CURRENT_PASSWORD_WRONG", "Current password is wrong")
+
+profileRouter.patch("/profile/password", UserAuth, passwordLimiter, async (req, res) => {
     try {
-        const { password } = req.body || {};
-        if (typeof password !== "string" || !validator.isStrongPassword(password)) {
-            throw new Error("Enter strong password")
+        const { currentPassword, newPassword } = req.body || {};
+        if (typeof newPassword !== "string" || !validator.isStrongPassword(newPassword) ||
+            Buffer.byteLength(newPassword) > MAX_PASSWORD_BYTES) {
+            return passwordError(res, "WEAK_PASSWORD", "Enter a strong password of at most 72 bytes")
         }
         const user = req.user
-        user.password = await bcrypt.hash(password, 10);
+        // Google users set their first password without a current one
+        if (user.password) {
+            if (typeof currentPassword !== "string" || !(await user.validatePassword(currentPassword))) {
+                // counts towards the limit
+                res.locals.wrongPassword = true
+                return wrongCurrentPassword(res)
+            }
+            if (await user.validatePassword(newPassword)) {
+                return passwordError(res, "SAME_PASSWORD", "The new password must differ from the current one")
+            }
+        }
 
-        await user.save()
-        res.send("New password")
+        // only if the password is still the one checked above (null: still none).
+        // Raising sessionVersion ends every session issued so far
+        const updated = await User.findOneAndUpdate(
+            { _id: user._id, password: user.password || null },
+            { $set: { password: await bcrypt.hash(newPassword, 10) }, $inc: { sessionVersion: 1 } },
+            { returnDocument: "after" }
+        )
+        if (!updated) {
+            return wrongCurrentPassword(res)
+        }
+        // keeps this session logged in
+        res.cookie("token", await updated.getJWT(), getCookieOptions())
+        res.json({ message: "Password changed", user: updated })
     } catch (err) {
-        res.status(400).send("Error : " + err.message)
+        // the name only: errors can quote personal data
+        console.error("Password change failed: " + err.name)
+        res.status(500).json({ message: "Please try again later", code: "SERVER_ERROR" })
     }
 })
 
