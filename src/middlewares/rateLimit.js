@@ -166,6 +166,21 @@ const reportLimiter = rateLimit({
     }
 })
 
+const photoStore = new MemoryStore()
+
+// by user, so it must come after UserAuth
+const photoLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 20,
+    store: photoStore,
+    keyGenerator: (req) => String(req.user._id),
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).json({ message: "Too many uploads. Please try again later", code: "TOO_MANY_REQUESTS" })
+    }
+})
+
 module.exports = {
     signupLimiter, signupStore,
     resendLimiter, resendStore,
@@ -175,5 +190,6 @@ module.exports = {
     passwordLimiter, passwordStore,
     forgotLimiter, forgotStore,
     resetLimiter, resetStore,
-    reportLimiter, reportStore
+    reportLimiter, reportStore,
+    photoLimiter, photoStore
 }

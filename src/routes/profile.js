@@ -9,6 +9,7 @@ const { passwordLimiter } = require("../middlewares/rateLimit")
 const { getCookieOptions } = require("../utils/cookie")
 const { WEAK_PASSWORD, isAcceptablePassword, RESET_FIELDS } = require("../utils/password")
 const { UNDER_AGE, isMinor, getAgeError } = require("../utils/age")
+const { isAllowedPhotoUrl, withPhotoLock, deletePhoto } = require("../utils/photo")
 const profileRouter = express.Router();
 
 
@@ -49,9 +50,21 @@ profileRouter.patch("/profile/edit", UserAuthAnyAge, async (req, res) => {
             }
         }
 
+        if ("photoUrl" in req.body && !isAllowedPhotoUrl(req.body.photoUrl, loggedInUser.photoUrl)) {
+            throw new Error("Enter a full http:// or https:// photo address")
+        }
+
         Object.keys(req.body).forEach((key) => (loggedInUser[key] = req.body[key]))
 
-        await loggedInUser.save()
+        if (loggedInUser.isModified("photoUrl")) {
+            await withPhotoLock(loggedInUser._id, async () => {
+                await loggedInUser.save()
+                // an uploaded photo that nothing points at any more
+                await deletePhoto(loggedInUser._id)
+            })
+        } else {
+            await loggedInUser.save()
+        }
 
         const [info] = await withSprintRecords([loggedInUser])
         res.json({

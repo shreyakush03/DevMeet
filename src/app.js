@@ -18,8 +18,10 @@ app.use(
     })
 );
 
-app.use(express.json());
 app.use(cookieParser());
+// before the JSON parser: an upload is a raw image, read by its own route after the login
+app.use("/", require("./routes/photo"));
+app.use(express.json());
 
 const authRouter = require("./routes/auth");
 const profileRouter = require("./routes/profile");

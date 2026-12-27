@@ -97,6 +97,28 @@ A suspended user can't get in:
 
 To others a suspended user is hidden in the places where [users under 18](#adults-only-18) are, with the same answers. Nothing is deleted. `GET /blocks` still lists them, and they can still be reported.
 
+## Profile photos
+
+`PUT /profile/photo` takes the image itself as the body, with `Content-Type` `image/jpeg`, `image/png` or `image/webp`, up to 5 MB. It is turned upright, cropped to at most 640x640 without enlarging, flattened onto white and re-encoded as a JPEG without any metadata, so GPS positions are not kept. An animation keeps its first frame. It answers `{message: "Photo saved", user}`, and `photoUrl` is then a path on this API, `/photos/<userId>?v=<random>`, new on each upload, which the client puts the API's address in front of.
+
+`DELETE /profile/photo` answers `{message: "Photo removed", user}` and clears `photoUrl`, wherever it came from. It can be repeated.
+
+`GET /photos/:userId` needs no login, so that an `<img>` can use it. It answers `404` when there is no photo, or its owner is [suspended](#suspending-accounts), [under 18](#adults-only-18) or deleted. Browsers may keep a photo for a day, also after it stops being served, and blocks don't apply to it.
+
+`PATCH /profile/edit` still takes `photoUrl`: `""`, the stored value or a full `http(s)` address of up to 2000 characters. Anything else gets `400` `Error : Enter a full http:// or https:// photo address`. Changing it away from an uploaded photo deletes that photo, as does a [Google login](#continue-with-google) taking an account over.
+
+Upload errors are `{message, code}`:
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `INVALID_IMAGE` | Empty or damaged, another format such as SVG, GIF or HEIC (whatever it was called), or over about 50 million pixels |
+| 413 | `TOO_LARGE` | Over 5 MB |
+| 415 | `UNSUPPORTED_TYPE` | Another or no `Content-Type` |
+| 429 | `TOO_MANY_REQUESTS` | 20 uploads an hour per user. Counts are kept in memory |
+| 500 | `SERVER_ERROR` | Try again later |
+
+**Storage.** Photos are kept in MongoDB, in their own `photos` collection, one per user and roughly 50 to 100 KB each: about 50 to 100 MB for 1,000 users. Changes to one account's photo are queued in memory, so with several instances, simultaneous changes can leave a leftover photo or a link without one.
+
 ## Usernames
 
 Signup requires a unique `username`: 3-20 letters, numbers or `_`, starting with a letter. It is stored in lowercase, so it is unique regardless of case. `admin`, `root`, `support`, `devmeet`, `api`, `null`, `undefined` and `me` are reserved and reported as taken.
@@ -109,7 +131,7 @@ Accounts created before usernames existed have none and keep working. They can a
 
 `npm run seed` adds 12 developer profiles to a local database, such as `asha@devmeet.test` (username `asha`), all with the password `Dummy@1234`, and prints the logins. `asha` and `ravi` are connected and have a short chat whose last message `ravi` hasn't read, and `asha` has 3 pending requests. Six of them have a project, three of those on public accounts. There are three [trial sprints](#trial-sprints): a shipped and an active one between `asha` and `ravi`, and a shipped one between `kabir` and `zoya`, who aren't connected. Running it again adds no duplicates and leaves other accounts alone; if a real user has one of the usernames, the dummy gets a variant such as `asha_dev`.
 
-`npm run seed:clean` removes the `@devmeet.test` users, and their projects, sprints, requests, messages, blocks and reports.
+`npm run seed:clean` removes the `@devmeet.test` users, and their projects, sprints, requests, messages, blocks, reports and photos.
 
 Both refuse to run when `NODE_ENV` is `production` or `DB_CONNECTION_STRING` doesn't point at `localhost`, `127.0.0.1` or `[::1]`.
 
@@ -267,6 +289,9 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | GET | `/profile/view` | Yes | Your profile |
 | PATCH | `/profile/edit` | Yes | Any of `firstName`, `lastName`, `username`, `age`, `gender`, `about`, `skills`, `photoUrl`, `isPublic`. See [adults only](#adults-only-18) for `age` |
 | PATCH | `/profile/password` | Yes | `{currentPassword, newPassword}`. [Change or set the password](#passwords) |
+| PUT | `/profile/photo` | Yes | The image as the raw body. [Upload a profile photo](#profile-photos) |
+| DELETE | `/profile/photo` | Yes | [Remove the profile photo](#profile-photos) |
+| GET | `/photos/:userId` | | A user's [uploaded photo](#profile-photos), as a JPEG |
 | POST | `/request/send/:status/:toUserId` | Yes | `status`: `interested` or `ignored` |
 | POST | `/request/review/:status/:requestId` | Yes | `status`: `accepted` or `rejected` |
 | GET | `/user/requests/received` | Yes | Pending requests sent to you |

@@ -10,6 +10,7 @@ const { getSameInboxFilter } = require("../utils/emailKey")
 const { isVerificationRequired, createVerification, getExpiredSignupFilter } = require("../utils/verification")
 const { USERNAME_TAKEN_MESSAGE, normalizeUsername, isUsernameClash } = require("../utils/username")
 const { ACCOUNT_SUSPENDED } = require("../utils/visibility")
+const { deletePhoto } = require("../utils/photo")
 
 const DUPLICATE_USER_MESSAGE = "ERROR : An account with this emailId already exists"
 
@@ -58,7 +59,13 @@ authRouter.post("/signup", signupLimiter, async (req, res) => {
         })
         if (hasExpiredSignup) {
             // the conditions are repeated, so an account verified or renewed meanwhile stays
-            await User.deleteMany({ $and: [sameInbox, getExpiredSignupFilter()] })
+            const expired = { $and: [sameInbox, getExpiredSignupFilter()] }
+            for (const { _id } of await User.find(expired).select("_id").lean()) {
+                const { deletedCount } = await User.deleteOne({ $and: [{ _id }, expired] })
+                if (deletedCount) {
+                    await deletePhoto(_id)
+                }
+            }
         }
         await user.save();
         if (verificationRequired) {

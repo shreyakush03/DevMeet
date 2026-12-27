@@ -8,6 +8,7 @@ const { getCookieOptions } = require("../utils/cookie")
 const { getSameInboxFilter } = require("../utils/emailKey")
 const { generateUsername, isUsernameClash } = require("../utils/username")
 const { RESET_FIELDS } = require("../utils/password")
+const { withPhotoLock, deletePhoto } = require("../utils/photo")
 const { ACCOUNT_SUSPENDED, NOT_SUSPENDED_FILTER } = require("../utils/visibility")
 
 // only for these, or a Workspace domain (hd claim), is Google the owner of the inbox
@@ -90,7 +91,14 @@ const takeOver = (user, claims) => {
         }
     }
     const filter = { _id: user._id, emailVerified: false, googleId: { $exists: false }, ...NOT_SUSPENDED_FILTER }
-    return updateAccount(user, claims, filter, { $set: set, $unset: unset, $inc: { sessionVersion: 1 } })
+    return withPhotoLock(user._id, async () => {
+        const taken = await updateAccount(user, claims, filter, { $set: set, $unset: unset, $inc: { sessionVersion: 1 } })
+        if (taken) {
+            // the previous holder's upload goes with their access
+            await deletePhoto(user._id)
+        }
+        return taken
+    })
 }
 
 // keeps password and profile. null is returned if the account changed meanwhile

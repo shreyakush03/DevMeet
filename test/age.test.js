@@ -96,7 +96,7 @@ test("an existing account without an age saves other fields, adds its age and ge
 const PUBLIC = [
     "get /", "post /signup", "post /login", "post /logout", "get /username/available", "get /verify-email",
     "post /verify-email", "post /verify-email/resend", "post /auth/google",
-    "post /password/forgot", "post /password/reset"
+    "post /password/forgot", "post /password/reset", "get /photos/:userId"
 ];
 const ANY_AGE = ["get /profile/view", "patch /profile/edit", "patch /profile/password"];
 

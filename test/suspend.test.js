@@ -88,7 +88,7 @@ const assertRefused = async (pending, status = 403) => {
 const PUBLIC = [
     "get /", "post /signup", "post /login", "post /logout", "get /username/available", "get /verify-email",
     "post /verify-email", "post /verify-email/resend", "post /auth/google",
-    "post /password/forgot", "post /password/reset"
+    "post /password/forgot", "post /password/reset", "get /photos/:userId"
 ];
 // every route of the app, so that a new one is checked without being listed here
 const getRoutes = () => app.router.stack
