@@ -9,6 +9,7 @@ const { getSprintRecords, withSprintRecords } = require("../utils/sprintRecord")
 const { getFeedFilters } = require("../utils/feedFilter")
 const { VISIBLE_ADULT_FILTER, VISIBLE_FILTER } = require("../utils/visibility")
 const { getHiddenIds } = require("../utils/block")
+const { getSkillPatterns, countSharedSkills, getSharedSkills } = require("../utils/skillMatch")
 
 const USER_SAFE_DATA = "firstName lastName username photoUrl age gender about skills"
 
@@ -81,6 +82,25 @@ userRouter.get("/user/connection",
     }
 );
 
+// one page of the users matching the filter: most skills in common first, then by _id.
+// Sorted in the database, so that pages neither repeat nor skip anyone
+const findFeedPage = async (filter, patterns, skip, limit) => {
+    // aggregations don't cast
+    const match = User.find(filter).cast()
+    const rows = await User.aggregate([
+        { $match: match },
+        { $project: { shared: countSharedSkills(patterns) } },
+        { $sort: { shared: -1, _id: 1 } },
+        { $skip: skip },
+        { $limit: limit }
+    ])
+    // loaded like any other user data, so that no private field can leak
+    const users = await User.find({ _id: { $in: rows.map((row) => row._id) } }).select(USER_SAFE_DATA)
+    const byId = new Map(users.map((user) => [String(user._id), user]))
+    // without those deleted in between
+    return rows.map((row) => byId.get(String(row._id))).filter(Boolean)
+}
+
 userRouter.get("/feed",
     UserAuth,
     async (req, res) => {
@@ -123,12 +143,12 @@ userRouter.get("/feed",
                 filters.push({ emailVerified: { $ne: false } })
             }
 
-            const user = await User.find({ $and: filters })
-                .select(USER_SAFE_DATA)
-                .sort({ _id: 1 })
-                .skip(skip)
-                .limit(limit)
-           res.json({data: await withSprintRecords(user)})
+            const patterns = getSkillPatterns(loggedInUser.skills)
+            const users = await findFeedPage({ $and: filters }, patterns, skip, limit)
+            const data = await withSprintRecords(users)
+            res.json({
+                data: data.map((user) => ({ ...user, sharedSkills: getSharedSkills(patterns, user.skills) }))
+            })
         }
         catch (err) {
             res

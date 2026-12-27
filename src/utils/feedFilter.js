@@ -115,4 +115,4 @@ const getFeedFilters = (query) => {
     ]
 }
 
-module.exports = { getFeedFilters }
+module.exports = { getFeedFilters, escapeRegex }
