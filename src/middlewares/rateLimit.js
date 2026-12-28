@@ -96,6 +96,21 @@ const sprintLimiter = rateLimit({
     }
 })
 
+const sprintChangeStore = new MemoryStore()
+
+// by user, so it must come after UserAuth
+const sprintChangeLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 60,
+    store: sprintChangeStore,
+    keyGenerator: (req) => String(req.user._id),
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).json({ message: "Too many changes. Please try again later" })
+    }
+})
+
 const passwordStore = new MemoryStore()
 
 // by user, so it must come after UserAuth
@@ -187,6 +202,7 @@ module.exports = {
     googleLimiter, googleStore,
     usernameLimiter, usernameStore,
     sprintLimiter, sprintStore,
+    sprintChangeLimiter, sprintChangeStore,
     passwordLimiter, passwordStore,
     forgotLimiter, forgotStore,
     resetLimiter, resetStore,

@@ -129,7 +129,7 @@ Accounts created before usernames existed have none and keep working. They can a
 
 ## Dummy users
 
-`npm run seed` adds 12 developer profiles to a local database, such as `asha@devmeet.test` (username `asha`), all with the password `Dummy@1234`, and prints the logins. `asha` and `ravi` are connected and have a short chat whose last message `ravi` hasn't read, and `asha` has 3 pending requests. Six of them have a project, three of those on public accounts. There are three [trial sprints](#trial-sprints): a shipped and an active one between `asha` and `ravi`, and a shipped one between `kabir` and `zoya`, who aren't connected. Running it again adds no duplicates and leaves other accounts alone; if a real user has one of the usernames, the dummy gets a variant such as `asha_dev`.
+`npm run seed` adds 12 developer profiles to a local database, such as `asha@devmeet.test` (username `asha`), all with the password `Dummy@1234`, and prints the logins. `asha` and `ravi` are connected and have a short chat whose last message `ravi` hasn't read, and `asha` has 3 pending requests. Six of them have a project, three of those on public accounts. There are three [trial sprints](#trial-sprints): a shipped and an active one between `asha` and `ravi`, and a shipped one between `kabir` and `zoya`, who aren't connected. The shipped ones have kudos (`asha` can still give hers), and on the active one `ravi` is asking `asha` for 3 more days. Running it again adds no duplicates and leaves other accounts alone; if a real user has one of the usernames, the dummy gets a variant such as `asha_dev`.
 
 `npm run seed:clean` removes the `@devmeet.test` users, and their projects, sprints, requests, messages, blocks, reports and photos.
 
@@ -167,6 +167,7 @@ The server also runs [Socket.IO](https://socket.io) on the same port, at the def
 | `message` | To the recipient and the sender, all tabs | The message, as `data` of `POST /chat/:userId`. Sending still goes through that endpoint |
 | `read` | To the reader's own tabs only | `{userId}`: whose chat was marked as read. The sender is never told |
 | `typing` | From client, then to the other user | `{userId}`: the recipient when sent, the person typing when received. Connections only, at most one a second per socket |
+| `sprint` | To both members of a [sprint](#trial-sprints), all tabs | `{sprintId}`: it changed |
 | `presence` | To connections | `{userId, online}`: on the first tab, and about 5 seconds after the last one closes. A block or unmatch sends `online: false` to both |
 | `presence` | From client, with acknowledgement | Send `{userIds}` (up to 200), get `{online: [ids]}`. Only your connections can appear in it. Over 10 questions in 10 seconds go unanswered |
 
@@ -181,10 +182,21 @@ Two connected users agree on a small goal with a deadline, split it into tasks, 
 - The inviter sends a `goal` (up to 120 characters), `durationDays` (3, 7 or 14) and 2 to 10 tasks, at least one for each. The clock starts when the other accepts.
 - A pair has one open (invited or active) sprint at a time. A user can have 10 unanswered invitations and send 30 an hour.
 - Only its owner can tick off a task. Each member can check in once per UTC day.
-- When all tasks are done, both confirm. Reopening a task withdraws the confirmations.
+- While it is active, each member can add tasks for themselves (10 in all), and rename or delete their own unfinished ones. Each keeps at least one. Adding, deleting or reopening a task withdraws the confirmations.
+- When all tasks are done, both confirm.
 - A sprint still active 2 days after its end is `expired`. This is applied when sprints or records are next read, so no scheduled job is needed.
 
-Users in `GET /feed`, `/user/connection`, `/user/requests/received` (on `fromUserId`) and `/profile/view`, and `PATCH /profile/edit`, carry a `sprintRecord` of `{shipped, total, partners}`. `total` is the shipped and expired sprints, plus those the user left (leaving never counts against the other member). `partners` is the number of different people shipped with.
+Users in `GET /feed`, `/user/connection`, `/user/requests/received` (on `fromUserId`) and `/profile/view`, and `PATCH /profile/edit`, carry a `sprintRecord` of `{shipped, total, partners, kudos}`. `total` is the shipped and expired sprints, plus those the user left (leaving never counts against the other member). `partners` is the number of different people shipped with. `kudos` is up to 3 `{tag, count}`, the most received first, `count` being the number of different people who gave the tag.
+
+**More time.** Either member of an active sprint, also in the 2 days after its end, can ask for 1, 3 or 7 more days; the other accepts or declines, and the requester can withdraw. Accepted days are added to the end, or to now if that has passed. A sprint can be extended twice. One request can wait at a time, and each member can make one per sprint per UTC day, whatever became of it.
+
+**Kudos.** After a sprint ships, each member can give the other 1 to 3 of `reliable`, `communicator`, `problemSolver`, `cleanCode`, `creative` and `helpful`, once. There is no free text.
+
+A sprint carries `extension` (`null`, or `{days, status, isMine, requestedAt}` while it is active; a declined one is only shown to who asked), `extensionsLeft`, and `kudosGiven` and `kudosReceived` (lists of tags).
+
+The routes for adding and deleting tasks, more time and kudos allow 60 requests an hour per user in all (`429`; kept in memory).
+
+**Live updates.** After every change to a sprint, both members' [sockets](#instant-messages-and-online-status) get `sprint` `{sprintId}`, to fetch it again. Expiry, and a sprint cancelled by a block, unmatch or suspension, send nothing.
 
 ## Email verification
 
@@ -336,10 +348,17 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | POST | `/sprints/:id/cancel` | Yes | Inviter only, before it is answered |
 | POST | `/sprints/:id/seen` | Yes | Inviter only: clear the notification about the answer |
 | POST | `/sprints/:id/leave` | Yes | Leave an active sprint |
-| PATCH | `/sprints/:id/tasks/:taskId` | Yes | `{done}`. Your own tasks only |
+| POST | `/sprints/:id/tasks` | Yes | `{text}` (up to 200 characters). Add a task for yourself to an active sprint |
+| PATCH | `/sprints/:id/tasks/:taskId` | Yes | `{done}` or `{text}`. Your own tasks only; `text` only while not done |
+| DELETE | `/sprints/:id/tasks/:taskId` | Yes | Delete your own unfinished task |
+| POST | `/sprints/:id/extension` | Yes | `{days}`: 1, 3 or 7. Ask for [more time](#trial-sprints) |
+| POST | `/sprints/:id/extension/accept` | Yes | The other member only |
+| POST | `/sprints/:id/extension/decline` | Yes | The other member only |
+| DELETE | `/sprints/:id/extension` | Yes | Withdraw your waiting request |
+| POST | `/sprints/:id/kudos` | Yes | `{tags}`. Give your partner [kudos](#trial-sprints) for a shipped sprint |
 | POST | `/sprints/:id/check-ins` | Yes | `{text}` (up to 500 characters), once per UTC day |
 | POST | `/sprints/:id/ship` | Yes | `{resultUrl?}`. Confirm it shipped; it is `shipped` once both have |
-| GET | `/notifications` | Yes | `{data, total}`: the newest 10 sprint invitations and connection requests waiting for you, unseen answers to your invitations, and conversations with unread messages. `type` is `sprintInvitation`, `connectionRequest`, `sprintAccepted`, `sprintDeclined` or `message`, and `_id` is that of the sprint or request. A `message` item is one per conversation: `_id` is the sender's user id, `count` the unread messages and `createdAt` that of the newest; the text is not included |
+| GET | `/notifications` | Yes | `{data, total}`: the newest 10 sprint invitations, requests for more time and connection requests waiting for you, unseen answers to your invitations, and conversations with unread messages. `type` is `sprintInvitation`, `connectionRequest`, `sprintAccepted`, `sprintDeclined`, `sprintExtension` (with `days`) or `message`, and `_id` is that of the sprint or request. A `message` item is one per conversation: `_id` is the sender's user id, `count` the unread messages and `createdAt` that of the newest; the text is not included |
 | GET | `/chat/unread` | Yes | `{data: [{userId, count}], total}`: unread messages from your matches, per sender and in all |
 | POST | `/chat/:userId` | Yes | `{text}` (up to 2000 characters). Matches only |
 | POST | `/chat/:userId/read` | Yes | `{upTo}`, a message id: mark what that user sent you, up to that message, as read. Matches only. The sender is not told |

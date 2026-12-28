@@ -25,12 +25,21 @@ notificationRouter.get("/notifications", UserAuth, async (req, res) => {
         const invited = { inviteeId: userId, status: "invited" }
         const answered = { inviterId: userId, unseenAnswerAt: { $exists: true } }
         const requested = { toUserId: userId, status: "interested" }
+        // requests for more time that are the user's to answer, grace period included
+        const asked = {
+            $or: [{ inviterId: userId }, { inviteeId: userId }],
+            status: "active",
+            endsAt: { $gte: Sprint.getExpiryCutoff() },
+            "extension.status": "pending",
+            "extension.requestedBy": { $ne: userId }
+        }
 
         // minors, suspended users and those across a block are left out of the lists and the counts alike
         const [hiddenIds, ...others] = await Promise.all([
             getHiddenIds(userId),
             Sprint.distinct("inviterId", invited),
             Sprint.distinct("inviteeId", answered),
+            Sprint.distinct("extension.requestedBy", asked),
             ConnectionRequest.distinct("fromUserId", requested)
         ])
         const unseenIds = await User.find({ _id: { $in: others.flat() }, ...HIDDEN_FILTER }).distinct("_id")
@@ -38,14 +47,17 @@ notificationRouter.get("/notifications", UserAuth, async (req, res) => {
         invited.inviterId = { $nin: excluded }
         answered.inviteeId = { $nin: excluded }
         requested.fromUserId = { $nin: excluded }
+        asked["extension.requestedBy"] = { $nin: [userId, ...excluded] }
 
-        const [invitations, answers, requests, conversations, ...counts] = await Promise.all([
+        const [invitations, answers, extensions, requests, conversations, ...counts] = await Promise.all([
             newest(Sprint.find(invited).populate("inviterId", USER_SAFE_DATA), { _id: -1 }),
             newest(Sprint.find(answered).populate("inviteeId", USER_SAFE_DATA), { unseenAnswerAt: -1 }),
+            newest(Sprint.find(asked).populate("extension.requestedBy", USER_SAFE_DATA), { "extension.requestedAt": -1 }),
             newest(ConnectionRequest.find(requested).populate("fromUserId", USER_SAFE_DATA), { _id: -1 }),
             getUnreadConversations(userId, hiddenIds),
             Sprint.countDocuments(invited),
             Sprint.countDocuments(answered),
+            Sprint.countDocuments(asked),
             ConnectionRequest.countDocuments(requested)
         ])
         // the requests page leaves out deleted senders, so these could never be answered
@@ -55,6 +67,10 @@ notificationRouter.get("/notifications", UserAuth, async (req, res) => {
             ...invitations.map((s) => fromSprint("sprintInvitation", s, s.inviterId, s.createdAt)),
             ...answers.map((s) => fromSprint(
                 s.status === "declined" ? "sprintDeclined" : "sprintAccepted", s, s.inviteeId, s.unseenAnswerAt)),
+            ...extensions.map((s) => ({
+                ...fromSprint("sprintExtension", s, s.extension.requestedBy, s.extension.requestedAt),
+                days: s.extension.days
+            })),
             ...answerable.map((r) => ({ _id: r._id, type: "connectionRequest", user: r.fromUserId, createdAt: r.createdAt })),
             // one for each conversation, however many messages are unread
             ...conversations.map(({ user, count, createdAt }) => ({ _id: user._id, type: "message", user, count, createdAt }))

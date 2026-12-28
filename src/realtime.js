@@ -37,6 +37,11 @@ const emitParted = (userId, otherUserId) => {
     io?.to(room(second)).emit("presence", { userId: first, online: false })
 }
 
+// after a sprint changed, to both members' tabs. The id only: each fetches what they may see
+const emitSprint = (sprintId, memberIds) => {
+    io?.to(memberIds.map(room)).emit("sprint", { sprintId: String(sprintId) })
+}
+
 // after sessionVersion went up. The device that made the change reconnects with its new cookie
 const endSessions = (userId) => {
     io?.in(room(userId)).disconnectSockets(true)
@@ -191,4 +196,4 @@ const attachRealtime = (server, { graceMs = 5000, revalidateMs = 60 * 1000, typi
     return realtime
 }
 
-module.exports = { attachRealtime, emitMessage, emitRead, emitParted, endSessions }
+module.exports = { attachRealtime, emitMessage, emitRead, emitParted, emitSprint, endSessions }

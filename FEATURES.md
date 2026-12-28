@@ -21,6 +21,10 @@ Status of every DevTinder (DevMeet) feature, across the backend and the frontend
 | Connections list | Done | Done |
 | Projects and project feed | Done | Done |
 | Trial sprints and track records | Done | Done |
+| Sprint task changes mid-sprint | Done | Done |
+| Sprint extensions (more time) | Done | Done |
+| Kudos after shipping | Done | Done |
+| Live sprint updates | Done. One server process only | Done |
 | Notifications | Done | Done |
 | Chat between matches | Done | Done. Checks every 3 seconds if the live connection is down |
 | Instant messages, typing and online status | Done. One server process only | Done |

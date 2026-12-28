@@ -12,6 +12,11 @@ const MAX_GOAL = 120
 const MAX_TASK_TEXT = 200
 const MAX_CHECK_IN = 500
 const MAX_URL = 500
+const EXTENSION_DAYS = [1, 3, 7]
+const MAX_EXTENSIONS = 2
+// positive and fixed, with no free text, so that kudos can't be used to abuse anyone
+const KUDOS_TAGS = ["reliable", "communicator", "problemSolver", "cleanCode", "creative", "helpful"]
+const MAX_KUDOS_TAGS = 3
 
 const userRef = { type: mongoose.Schema.Types.ObjectId, ref: "User" }
 
@@ -33,6 +38,19 @@ const checkInSchema = new mongoose.Schema({
     createdAt: { type: Date, default: Date.now }
 })
 
+// the latest request for more time. An accepted one is removed
+const extensionSchema = new mongoose.Schema({
+    requestedBy: { ...userRef, required: true },
+    days: { type: Number, required: true, enum: EXTENSION_DAYS },
+    status: { type: String, required: true, enum: ["pending", "declined"] },
+    requestedAt: { type: Date, required: true }
+}, { _id: false })
+
+const kudosSchema = new mongoose.Schema({
+    fromUserId: { ...userRef, required: true },
+    tags: [{ type: String, enum: KUDOS_TAGS }]
+}, { _id: false })
+
 const sprintSchema = new mongoose.Schema({
     inviterId: { ...userRef, required: true },
     inviteeId: { ...userRef, required: true },
@@ -51,6 +69,13 @@ const sprintSchema = new mongoose.Schema({
         }
     },
     checkIns: [checkInSchema],
+    extension: extensionSchema,
+    // accepted ones
+    extensionsUsed: { type: Number, default: 0 },
+    // who has asked on which UTC day: once a day each, also after a decline or a withdrawal
+    extensionRequests: [{ _id: false, userId: userRef, day: String }],
+    // one entry from each member at most
+    kudos: [kudosSchema],
     status: { type: String, required: true, enum: STATUSES, default: "invited" },
     startsAt: Date,
     endsAt: Date,
@@ -97,5 +122,6 @@ sprintSchema.statics.expireOverdue = function (filter) {
 module.exports = mongoose.model("Sprint", sprintSchema)
 Object.assign(module.exports, {
     DAY_MS, GRACE_MS, DURATIONS, OPEN_STATUSES,
-    MIN_TASKS, MAX_TASKS, MAX_GOAL, MAX_TASK_TEXT, MAX_CHECK_IN, isLink
+    MIN_TASKS, MAX_TASKS, MAX_GOAL, MAX_TASK_TEXT, MAX_CHECK_IN, isLink,
+    EXTENSION_DAYS, MAX_EXTENSIONS, KUDOS_TAGS, MAX_KUDOS_TAGS
 })

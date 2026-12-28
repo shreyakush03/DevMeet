@@ -60,9 +60,13 @@ test("seeding gives working logins with a match, a chat and pending requests", a
     assert.deepEqual(sprints.map((s) => s.status), ["active", "shipped"]);
     assert.ok(sprints[0].tasks.some((t) => t.done) && sprints[0].tasks.some((t) => !t.done));
     assert.equal(sprints[0].checkIns.length, 1);
-    assert.deepEqual(matches.body.data[0].sprintRecord, { shipped: 1, total: 1, partners: 1 });
+    assert.deepEqual(matches.body.data[0].sprintRecord, { shipped: 1, total: 1, partners: 1, kudos: [] });
     const zoya = await loginAs("zoya");
-    assert.deepEqual((await zoya.agent.get("/profile/view").expect(200)).body.sprintRecord, { shipped: 1, total: 1, partners: 1 });
+    assert.deepEqual((await zoya.agent.get("/profile/view").expect(200)).body.sprintRecord, {
+        shipped: 1, total: 1, partners: 1, kudos: [{ tag: "communicator", count: 1 }, { tag: "creative", count: 1 }]
+    });
+    assert.deepEqual(sprints[0].extension && [sprints[0].extension.days, sprints[0].extension.status, sprints[0].extension.isMine], [3, "pending", false]);
+    assert.deepEqual([sprints[1].kudosGiven, sprints[1].kudosReceived], [[], ["reliable", "cleanCode"]]);
 });
 
 test("seeding again adds nothing, and cleaning leaves real accounts alone", async () => {

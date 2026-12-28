@@ -48,12 +48,15 @@ const DUMMY_PROJECTS = [
 
 const PENDING_FOR_ASHA = ["meera", "arjun", "priya"]
 
-// the first of each pair invited the second. Tasks are [who, text, done]; days are counted back from now
+// the first of each pair invited the second. Tasks are [who, text, done], kudos [from, tags] and
+// extension [who asks, days]; days are counted back from now
 const DUMMY_SPRINTS = [
     {
         members: ["asha", "ravi"], status: "shipped", goal: "Ship a contrast checker API", durationDays: 7, startedDaysAgo: 20,
         tasks: [["asha", "Build the colour picker form", true], ["ravi", "Write the contrast endpoint", true]],
-        checkIns: [["ravi", "The endpoint is done, on to the tests."]]
+        checkIns: [["ravi", "The endpoint is done, on to the tests."]],
+        // asha's are still to give
+        kudos: [["ravi", ["reliable", "cleanCode"]]]
     },
     {
         members: ["asha", "ravi"], status: "active", goal: "Add saved queries to QueryLens", durationDays: 7, startedDaysAgo: 2,
@@ -61,12 +64,14 @@ const DUMMY_SPRINTS = [
             ["asha", "Design the saved queries list", true], ["asha", "Hook the list up to the API", false],
             ["ravi", "Store queries per user", true], ["ravi", "Add an index for the list", false]
         ],
-        checkIns: [["ravi", "Saving works. Index next."]]
+        checkIns: [["ravi", "Saving works. Index next."]],
+        extension: ["ravi", 3]
     },
     {
         members: ["kabir", "zoya"], status: "shipped", goal: "Give tinyshell a friendly landing page", durationDays: 3, startedDaysAgo: 10,
         tasks: [["kabir", "Write the feature list", true], ["zoya", "Design and build the page", true]],
-        checkIns: [["zoya", "Page is live, tweaking the palette."]]
+        checkIns: [["zoya", "Page is live, tweaking the palette."]],
+        kudos: [["kabir", ["creative", "communicator"]], ["zoya", ["helpful", "problemSolver"]]]
     }
 ]
 
@@ -166,7 +171,7 @@ const seed = async () => {
             seededPairs.add(pairKey)
         }
     }
-    for (const { members, status, startedDaysAgo, tasks, checkIns, ...sprint } of DUMMY_SPRINTS) {
+    for (const { members, status, startedDaysAgo, tasks, checkIns, kudos = [], extension, ...sprint } of DUMMY_SPRINTS) {
         const [inviterId, inviteeId] = members.map((name) => users[name]._id)
         const pairKey = Sprint.getPairKey(inviterId, inviteeId)
         if (seededPairs.has(pairKey)) {
@@ -175,6 +180,7 @@ const seed = async () => {
         const startsAt = new Date(Date.now() - startedDaysAgo * Sprint.DAY_MS)
         const endsAt = new Date(startsAt.getTime() + sprint.durationDays * Sprint.DAY_MS)
         const checkedInAt = new Date(startsAt.getTime() + Sprint.DAY_MS)
+        const asked = extension && { userId: users[extension[0]]._id, day: new Date().toISOString().slice(0, 10) }
         await Sprint.create({
             ...sprint,
             inviterId,
@@ -187,6 +193,11 @@ const seed = async () => {
             checkIns: checkIns.map(([author, text]) => ({
                 userId: users[author]._id, text, day: checkedInAt.toISOString().slice(0, 10), createdAt: checkedInAt
             })),
+            kudos: kudos.map(([author, tags]) => ({ fromUserId: users[author]._id, tags })),
+            ...(extension ? {
+                extension: { requestedBy: asked.userId, days: extension[1], status: "pending", requestedAt: new Date() },
+                extensionRequests: [asked]
+            } : {}),
             ...(status === "shipped" ? { finishedAt: endsAt, shippedBy: [inviterId, inviteeId] } : {})
         })
     }

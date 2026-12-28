@@ -247,7 +247,9 @@ const LISTS = [
 ];
 const SPRINT_ROUTES = [
     ["get", ""], ["post", "/accept"], ["post", "/decline"], ["post", "/seen"], ["post", "/cancel"],
-    ["post", "/leave"], ["patch", "/tasks/" + NO_ID, { done: true }], ["post", "/check-ins", { text: "hi" }], ["post", "/ship"]
+    ["post", "/leave"], ["patch", "/tasks/" + NO_ID, { done: true }], ["post", "/check-ins", { text: "hi" }], ["post", "/ship"],
+    ["post", "/tasks", { text: "hi" }], ["delete", "/tasks/" + NO_ID], ["post", "/extension", { days: 1 }],
+    ["post", "/extension/accept"], ["post", "/extension/decline"], ["delete", "/extension"], ["post", "/kudos", { tags: ["helpful"] }]
 ];
 
 // everything `me` can learn about the other ones, without the changes succeeding
@@ -390,8 +392,8 @@ test("suspending cancels open sprints with everyone and closes the reports again
     );
     assert.equal("unseenAnswerAt" in await Sprint.findById(invited.id).lean(), false);
     const records = await getSprintRecords([bo.id, cy.id]);
-    assert.deepEqual(records.get(bo.id), { shipped: 1, total: 1, partners: 1 });
-    assert.deepEqual(records.get(cy.id), { shipped: 0, total: 0, partners: 0 });
+    assert.deepEqual(records.get(bo.id), { shipped: 1, total: 1, partners: 1, kudos: [] });
+    assert.deepEqual(records.get(cy.id), { shipped: 0, total: 0, partners: 0, kudos: [] });
     assert.deepEqual((await Report.find({ status: "open" })).map((r) => r.id), [kept.id]);
 
     // again: the date stays, and what appeared meanwhile is cleaned up

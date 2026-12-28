@@ -12,7 +12,7 @@ test.beforeEach(() => sprintStore.resetAll());
 
 const { DAY_MS } = Sprint;
 const HOUR_MS = 60 * 60 * 1000;
-const ZERO = { shipped: 0, total: 0, partners: 0 };
+const ZERO = { shipped: 0, total: 0, partners: 0, kudos: [] };
 const NO_ID = "a".repeat(24);
 
 const pair = async (a = "Al", b = "Bo") => {
@@ -89,8 +89,8 @@ test("a sprint goes from invitation to shipped", async () => {
     assert.equal(done.confirmedByMe && done.confirmedByPartner, true);
     assert.equal(done.resultUrl, "https://example.com/result");
     assert.ok(done.finishedAt);
-    assert.deepEqual(await record(al), { shipped: 1, total: 1, partners: 1 });
-    assert.deepEqual(await record(bo), { shipped: 1, total: 1, partners: 1 });
+    assert.deepEqual(await record(al), { shipped: 1, total: 1, partners: 1, kudos: [] });
+    assert.deepEqual(await record(bo), { shipped: 1, total: 1, partners: 1, kudos: [] });
 });
 
 test("responses have no private fields", async () => {
@@ -99,8 +99,8 @@ test("responses have no private fields", async () => {
     await act(al, sprint, "check-ins", { text: "hi" }).expect(200);
     const one = await view(al, sprint);
     assert.deepEqual(Object.keys(one).sort(), ["_id", "checkIns", "confirmedByMe", "confirmedByPartner", "createdAt",
-        "durationDays", "endsAt", "finishedAt", "goal", "hasUnseenAnswer", "isInviter", "leftByMe", "partner", "resultUrl", "startsAt",
-        "status", "tasks"]);
+        "durationDays", "endsAt", "extension", "extensionsLeft", "finishedAt", "goal", "hasUnseenAnswer", "isInviter", "kudosGiven",
+        "kudosReceived", "leftByMe", "partner", "resultUrl", "startsAt", "status", "tasks"]);
     assert.deepEqual(Object.keys(one.partner).sort(), ["_id", "firstName", "lastName", "username"]);
     assert.deepEqual(Object.keys(one.tasks[0]).sort(), ["_id", "done", "isMine", "text"]);
     assert.deepEqual(Object.keys(one.checkIns[0]).sort(), ["_id", "createdAt", "isMine", "text"]);
@@ -330,7 +330,7 @@ test("overdue sprints expire even if nobody opens them", async () => {
 
     await endedAgo(sprint, 2 * DAY_MS + HOUR_MS);
     // only the record is read, never the sprint
-    assert.deepEqual(await record(bo), { shipped: 0, total: 1, partners: 0 });
+    assert.deepEqual(await record(bo), { shipped: 0, total: 1, partners: 0, kudos: [] });
     const saved = await Sprint.findById(sprint._id).lean();
     assert.equal(saved.status, "expired");
     assert.equal(saved.finishedAt - saved.endsAt, 2 * DAY_MS);
@@ -376,22 +376,22 @@ test("records count what each user did", async () => {
     await act(bo, open, "accept").expect(200);
     assert.deepEqual(await record(al), ZERO);
     await act(al, open, "leave").expect(200);
-    assert.deepEqual(await record(al), { shipped: 0, total: 1, partners: 0 });
+    assert.deepEqual(await record(al), { shipped: 0, total: 1, partners: 0, kudos: [] });
     assert.deepEqual(await record(bo), ZERO);
 
     await ship(al, bo);
     await ship(bo, al);
-    assert.deepEqual(await record(al), { shipped: 2, total: 3, partners: 1 });
+    assert.deepEqual(await record(al), { shipped: 2, total: 3, partners: 1, kudos: [] });
     await ship(cy, al);
-    assert.deepEqual(await record(al), { shipped: 3, total: 4, partners: 2 });
+    assert.deepEqual(await record(al), { shipped: 3, total: 4, partners: 2, kudos: [] });
 
     await endedAgo(await start(al, cy), 3 * DAY_MS);
-    assert.deepEqual(await record(al), { shipped: 3, total: 5, partners: 2 });
-    assert.deepEqual(await record(bo), { shipped: 2, total: 2, partners: 1 });
-    assert.deepEqual(await record(cy), { shipped: 1, total: 2, partners: 1 });
+    assert.deepEqual(await record(al), { shipped: 3, total: 5, partners: 2, kudos: [] });
+    assert.deepEqual(await record(bo), { shipped: 2, total: 2, partners: 1, kudos: [] });
+    assert.deepEqual(await record(cy), { shipped: 1, total: 2, partners: 1, kudos: [] });
 
     const records = await getSprintRecords([al.id, bo.id, NO_ID]);
-    assert.deepEqual(records.get(al.id), { shipped: 3, total: 5, partners: 2 });
+    assert.deepEqual(records.get(al.id), { shipped: 3, total: 5, partners: 2, kudos: [] });
     assert.deepEqual(records.get(NO_ID), ZERO);
     assert.equal((await getSprintRecords([])).size, 0);
 });
@@ -401,7 +401,7 @@ test("records are shown wherever users are", async () => {
     await ship(al, bo);
     const [cy, dee] = [await createUser("Cy"), await createUser("Dee")];
     await al.agent.post("/request/send/interested/" + cy.id).expect(200);
-    const shipped = { shipped: 1, total: 1, partners: 1 };
+    const shipped = { shipped: 1, total: 1, partners: 1, kudos: [] };
 
     const feed = (await dee.agent.get("/feed").expect(200)).body.data;
     assert.deepEqual(feed.find((u) => u._id === al.id).sprintRecord, shipped);

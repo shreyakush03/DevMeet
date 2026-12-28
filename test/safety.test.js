@@ -22,7 +22,7 @@ useDatabase();
 test.beforeEach(() => Promise.all([reportStore.resetAll(), sprintStore.resetAll()]));
 
 const NO_ID = "a".repeat(24);
-const ZERO = { shipped: 0, total: 0, partners: 0 };
+const ZERO = { shipped: 0, total: 0, partners: 0, kudos: [] };
 
 const get = async (user, url) => (await user.agent.get(url).expect(200)).body;
 const answer = async (pending) => {
@@ -316,8 +316,8 @@ for (const [name, run] of [
             assert.equal((await Sprint.findById(done.id)).status, "shipped");
             assert.equal((await Sprint.findById(other.id)).status, "invited");
             const records = await getSprintRecords([bo.id, me.id]);
-            assert.deepEqual(records.get(bo.id), { shipped: 1, total: 1, partners: 1 });
-            assert.deepEqual(records.get(me.id), { shipped: 1, total: 1, partners: 1 });
+            assert.deepEqual(records.get(bo.id), { shipped: 1, total: 1, partners: 1, kudos: [] });
+            assert.deepEqual(records.get(me.id), { shipped: 1, total: 1, partners: 1, kudos: [] });
         }
         assert.notDeepEqual((await getSprintRecords([bo.id])).get(bo.id), ZERO);
     });
