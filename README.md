@@ -28,7 +28,10 @@ npm run dev
 | `EMAIL_FROM` | Sender address of both emails (default `DevMeet <onboarding@resend.dev>`). Required in production when verification is on |
 | `SIGNUP_LIMIT` | Accounts one IP can create per hour (default `5` in production, `100` otherwise). Failed signups don't count |
 | `TRUST_PROXY` | Number of proxies in front of the server, usually `1` on hosts such as Render. Leave unset when there is none |
+| `FRONTEND_DIR` | Folder of the built frontend. When set, this server also serves the website and the API moves under `/api`, with live chat at `/api/socket.io`. `FRONTEND_URL` and `APP_URL` then default to the address Render reports |
 | `GOOGLE_CLIENT_ID` | OAuth client ID for [Google login](#continue-with-google). Optional: without it `POST /auth/google` answers `503` |
+
+To put it online, see [DEPLOY.md](DEPLOY.md).
 
 Over the signup limit, `POST /signup` answers `429`. Without `TRUST_PROXY` behind a proxy, all users share one IP and so one limit. Counts are kept in memory: they reset on restart and are not shared between instances.
 

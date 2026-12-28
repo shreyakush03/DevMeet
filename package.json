@@ -20,6 +20,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node src/app.js",
+    "build:render": "bash scripts/render-build.sh",
     "dev": "nodemon src/app.js",
     "seed": "node scripts/seed.js",
     "seed:clean": "node scripts/seed.js --clean",

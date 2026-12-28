@@ -62,8 +62,9 @@ const isValidSession = async (token) => {
     return user && !getAgeRefusal(user.age) ? user : null
 }
 
-const attachRealtime = (server, { graceMs = 5000, revalidateMs = 60 * 1000, typingMs = 1000 } = {}) => {
+const attachRealtime = (server, { path = "/socket.io", graceMs = 5000, revalidateMs = 60 * 1000, typingMs = 1000 } = {}) => {
     const realtime = new Server(server, {
+        path,
         cors: { origin: process.env.FRONTEND_URL, credentials: true },
         allowRequest: (req, callback) => callback(null, isAllowedOrigin(req.headers)),
         maxHttpBufferSize: 10 * 1000

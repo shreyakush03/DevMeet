@@ -1,4 +1,5 @@
 require("dotenv").config();
+require("./config/hosting").applyHostingDefaults();
 const express = require("express");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
@@ -58,6 +59,7 @@ app.use("/", safetyRouter);
 const connectDb = require("./config/database");
 const { isVerificationRequired } = require("./utils/verification");
 const { attachRealtime } = require("./realtime");
+const { getFrontendDir, withFrontend } = require("./config/hosting");
 
 // only start the server when run directly, so that tests can import the app
 if (require.main === module) {
@@ -81,13 +83,17 @@ if (require.main === module) {
 
             const PORT = process.env.PORT || 7777;
 
-            const server = app.listen(PORT, () => {
+            const frontendDir = getFrontendDir();
+            const server = (frontendDir ? withFrontend(app, frontendDir) : app).listen(PORT, () => {
                 console.log(`Server is successfully listening on port ${PORT}`);
             });
-            attachRealtime(server);
+            attachRealtime(server, frontendDir ? { path: "/api/socket.io" } : {});
         })
         .catch((err) => {
-            console.error("Database connection failed:", err);
+            // by name only: the message can quote the connection string
+            console.error("Database connection failed:", err.name);
+            // so that a host reports it instead of waiting for a server that never starts
+            process.exit(1);
         });
 }
 
