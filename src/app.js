@@ -57,6 +57,7 @@ app.use("/", safetyRouter);
 
 const connectDb = require("./config/database");
 const { isVerificationRequired } = require("./utils/verification");
+const { attachRealtime } = require("./realtime");
 
 // only start the server when run directly, so that tests can import the app
 if (require.main === module) {
@@ -80,9 +81,10 @@ if (require.main === module) {
 
             const PORT = process.env.PORT || 7777;
 
-            app.listen(PORT, () => {
+            const server = app.listen(PORT, () => {
                 console.log(`Server is successfully listening on port ${PORT}`);
             });
+            attachRealtime(server);
         })
         .catch((err) => {
             console.error("Database connection failed:", err);

@@ -6,6 +6,9 @@ const ConnectionRequest = require("../models/connectionRequest")
 const { isVerificationRequired } = require("../utils/verification")
 const { HIDDEN_FILTER, isVisibleAdult } = require("../utils/visibility")
 const { isBlocked } = require("../utils/block")
+const { isObjectId } = require("../utils/connection")
+
+const UNDO_WINDOW_MS = 5 * 60 * 1000
 
 requestRouter.post("/request/send/:status/:toUserId",
     UserAuth,
@@ -63,6 +66,29 @@ requestRouter.post("/request/send/:status/:toUserId",
         }
 
     });
+
+// takes back my own recent swipe. Only a swipe creates a pending row, and reviewing or unmatching
+// changes its status, so this can't reach anything else. One step, so a review can't slip in between
+requestRouter.post("/request/undo", UserAuth, async (req, res) => {
+    try {
+        const { userId } = req.body || {}
+        if (!isObjectId(userId)) {
+            return res.status(400).json({ message: "Invalid userId" })
+        }
+        const { deletedCount } = await ConnectionRequest.deleteOne({
+            fromUserId: req.user._id,
+            toUserId: userId,
+            status: { $in: ["ignored", "interested"] },
+            createdAt: { $gte: new Date(Date.now() - UNDO_WINDOW_MS) }
+        })
+        if (!deletedCount) {
+            return res.status(404).json({ message: "Nothing to undo" })
+        }
+        res.json({ message: "Swipe undone" })
+    } catch (err) {
+        res.status(400).send("Error: " + err.message)
+    }
+})
 
 requestRouter.post("/request/review/:status/:requestId",
     UserAuth,

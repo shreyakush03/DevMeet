@@ -8,6 +8,7 @@ const { getCookieOptions } = require("../utils/cookie")
 const { hashToken, isToken, createToken } = require("../utils/verification")
 const { WEAK_PASSWORD, isAcceptablePassword, RESET_FIELDS } = require("../utils/password")
 const { NOT_SUSPENDED_FILTER } = require("../utils/visibility")
+const { endSessions } = require("../realtime")
 
 const RESET_TTL_MS = 60 * 60 * 1000
 const COOLDOWN_MS = 5 * 60 * 1000
@@ -97,6 +98,7 @@ passwordRouter.post("/password/reset", resetLimiter, async (req, res) => {
         if (!user) {
             return res.status(400).json(INVALID_LINK)
         }
+        endSessions(user._id)
         res.clearCookie("token", getCookieOptions())
         res.json({ message: "Password changed. Please log in" })
     } catch (err) {

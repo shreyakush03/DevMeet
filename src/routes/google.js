@@ -10,6 +10,7 @@ const { generateUsername, isUsernameClash } = require("../utils/username")
 const { RESET_FIELDS } = require("../utils/password")
 const { withPhotoLock, deletePhoto } = require("../utils/photo")
 const { ACCOUNT_SUSPENDED, NOT_SUSPENDED_FILTER } = require("../utils/visibility")
+const { endSessions } = require("../realtime")
 
 // only for these, or a Workspace domain (hd claim), is Google the owner of the inbox
 const GOOGLE_DOMAINS = ["gmail.com", "googlemail.com"]
@@ -94,6 +95,7 @@ const takeOver = (user, claims) => {
     return withPhotoLock(user._id, async () => {
         const taken = await updateAccount(user, claims, filter, { $set: set, $unset: unset, $inc: { sessionVersion: 1 } })
         if (taken) {
+            endSessions(user._id)
             // the previous holder's upload goes with their access
             await deletePhoto(user._id)
         }

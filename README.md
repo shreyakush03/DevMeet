@@ -158,6 +158,22 @@ A project has a `title` (up to 80 characters), a `description` (up to 1000), and
 
 Matching ignores case. An invalid or repeated parameter gets `400` `{message}`.
 
+## Instant messages and online status
+
+The server also runs [Socket.IO](https://socket.io) on the same port, at the default path `/socket.io`. Connect with credentials, so that the login cookie is sent. The handshake lets in the same logins as the other endpoints that need an [adult](#adults-only-18); everyone else gets `connect_error` `Please login`. Browsers must come from `FRONTEND_URL` or from the server's own host (a proxy that serves the API on the frontend's domain).
+
+| Event | Direction | Data |
+| --- | --- | --- |
+| `message` | To the recipient and the sender, all tabs | The message, as `data` of `POST /chat/:userId`. Sending still goes through that endpoint |
+| `read` | To the reader's own tabs only | `{userId}`: whose chat was marked as read. The sender is never told |
+| `typing` | From client, then to the other user | `{userId}`: the recipient when sent, the person typing when received. Connections only, at most one a second per socket |
+| `presence` | To connections | `{userId, online}`: on the first tab, and about 5 seconds after the last one closes. A block or unmatch sends `online: false` to both |
+| `presence` | From client, with acknowledgement | Send `{userIds}` (up to 200), get `{online: [ids]}`. Only your connections can appear in it. Over 10 questions in 10 seconds go unanswered |
+
+A password change or reset, and a [Google login](#continue-with-google) taking an account over, disconnect all of the account's sockets; suspension and an expired login do so within about a minute. Socket.IO doesn't reconnect by itself after the server disconnects it (reason `io server disconnect`), so the client calls `socket.connect()`, which works if it has a valid cookie. After `/logout` the client disconnects itself. Events missed while disconnected are not sent again: fetch them over the REST endpoints.
+
+**One process only.** Who is online and who gets an event is kept in memory, so with several instances, users on different ones would not reach each other. A proxy in front of the server must pass `/socket.io` through and allow the websocket upgrade.
+
 ## Trial sprints
 
 Two connected users agree on a small goal with a deadline, split it into tasks, check in, and both confirm that it shipped.
@@ -297,6 +313,7 @@ Login sets an `httpOnly` `token` cookie, valid for 7 days. All endpoints marked 
 | DELETE | `/profile/photo` | Yes | [Remove the profile photo](#profile-photos) |
 | GET | `/photos/:userId` | | A user's [uploaded photo](#profile-photos), as a JPEG |
 | POST | `/request/send/:status/:toUserId` | Yes | `status`: `interested` or `ignored` |
+| POST | `/request/undo` | Yes | `{userId}`. Take back your own `interested` or `ignored` from the last 5 minutes, if it wasn't answered; the person returns to your feed. Otherwise `404` `Nothing to undo`, and `400` `Invalid userId` |
 | POST | `/request/review/:status/:requestId` | Yes | `status`: `accepted` or `rejected` |
 | GET | `/user/requests/received` | Yes | Pending requests sent to you |
 | GET | `/user/connection` | Yes | Your matches |

@@ -10,6 +10,7 @@ const { getCookieOptions } = require("../utils/cookie")
 const { WEAK_PASSWORD, isAcceptablePassword, RESET_FIELDS } = require("../utils/password")
 const { UNDER_AGE, isMinor, getAgeError } = require("../utils/age")
 const { isAllowedPhotoUrl, withPhotoLock, deletePhoto } = require("../utils/photo")
+const { endSessions } = require("../realtime")
 const profileRouter = express.Router();
 
 
@@ -123,6 +124,7 @@ profileRouter.patch("/profile/password", UserAuthAnyAge, passwordLimiter, async 
         if (!updated) {
             return wrongCurrentPassword(res)
         }
+        endSessions(updated._id)
         // keeps this session logged in
         res.cookie("token", await updated.getJWT(), getCookieOptions())
         res.json({ message: "Password changed", user: updated })

@@ -16,12 +16,14 @@ Status of every DevTinder (DevMeet) feature, across the backend and the frontend
 | Developer feed | Done. Best skill matches first | Done |
 | Search and filters | Done | Done. By name, skill, gender and age |
 | Interested / Ignore | Done | Done |
+| Undo last swipe | Done. Within 5 minutes, while unanswered | Done |
 | Accept / reject requests | Done | Done |
 | Connections list | Done | Done |
 | Projects and project feed | Done | Done |
 | Trial sprints and track records | Done | Done |
 | Notifications | Done | Done |
-| Chat between matches | Done | Done. New messages are fetched every 3 seconds |
+| Chat between matches | Done | Done. Checks every 3 seconds if the live connection is down |
+| Instant messages, typing and online status | Done. One server process only | Done |
 | Unread message counts | Done | Done. Refreshed every 15 seconds |
 | Change password | Done | Done. Logs out other devices |
 | Forgot password | Done. Real emails need a domain verified in Resend | Done |
@@ -30,10 +32,6 @@ Status of every DevTinder (DevMeet) feature, across the backend and the frontend
 | Email verification | On hold (`REQUIRE_EMAIL_VERIFICATION`) | On hold. Its pages expect different endpoints than the backend has |
 
 For development: `npm run seed` adds dummy users, `npm run seed:clean` removes them.
-
-## Next
-
-1. Instant delivery and online status
 
 ## Before launch
 

@@ -1,33 +1,12 @@
 const express = require("express")
 const chatRouter = express.Router()
 const { UserAuth } = require("../middlewares/auth")
-const ConnectionRequest = require("../models/connectionRequest")
 const Message = require("../models/message")
-const User = require("../models/user")
-const { HIDDEN_FILTER } = require("../utils/visibility")
 const { getUnreadConversations } = require("../utils/unread")
-const { isBlocked } = require("../utils/block")
+const { isObjectId, isConnected } = require("../utils/connection")
+const { emitMessage, emitRead } = require("../realtime")
 
 const MAX_TEXT_LENGTH = 2000
-
-const isObjectId = (value) => typeof value === "string" && /^[0-9a-f]{24}$/i.test(value)
-
-// only users with an accepted connection request can chat, nobody with a minor or a
-// suspended user, and nobody across a block
-const isConnected = async (userId, otherUserId) => {
-    const [connection, hidden, blocked] = await Promise.all([
-        ConnectionRequest.exists({
-            $or: [
-                { fromUserId: userId, toUserId: otherUserId },
-                { fromUserId: otherUserId, toUserId: userId }
-            ],
-            status: "accepted"
-        }),
-        User.exists({ _id: otherUserId, ...HIDDEN_FILTER }),
-        isBlocked(userId, otherUserId)
-    ])
-    return Boolean(connection) && !hidden && !blocked
-}
 
 // before /chat/:userId, which would otherwise take "unread" for a userId
 chatRouter.get("/chat/unread", UserAuth, async (req, res) => {
@@ -63,6 +42,7 @@ chatRouter.post("/chat/:userId/read", UserAuth, async (req, res) => {
             { $unset: { unread: 1 } },
             { timestamps: false }
         )
+        emitRead(loggedInUserId, otherUserId)
         res.json({ message: "Messages marked as read" })
     } catch (err) {
         res.status(400).send("Error : " + err.message)
@@ -88,6 +68,7 @@ chatRouter.post("/chat/:userId", UserAuth, async (req, res) => {
         }
 
         const data = await Message.create({ fromUserId, toUserId, text, unread: true })
+        emitMessage(data)
         res.status(201).json({ message: "Message sent", data })
     } catch (err) {
         res.status(400).send("Error : " + err.message)

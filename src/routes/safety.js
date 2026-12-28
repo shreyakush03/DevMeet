@@ -7,6 +7,8 @@ const Block = require("../models/block")
 const Report = require("../models/report")
 const ConnectionRequest = require("../models/connectionRequest")
 const { isBlocked, cancelOpenSprint, blockUser } = require("../utils/block")
+const { acceptedBetween } = require("../utils/connection")
+const { emitParted } = require("../realtime")
 
 const { REASONS, MAX_DETAILS } = Report
 const BLOCKED_SAFE_DATA = "firstName lastName username photoUrl"
@@ -25,6 +27,14 @@ const handle = (handler) => async (req, res) => {
         // the name only: errors can quote personal data
         console.error("Safety request failed: " + err.name)
         fail(res, 500, "Please try again later")
+    }
+}
+
+// only connections are told: for anyone else an "offline" would give the block away
+const blockAndPart = async (userId, otherUserId) => {
+    await blockUser(userId, otherUserId)
+    if (await ConnectionRequest.exists(acceptedBetween(userId, otherUserId))) {
+        emitParted(userId, otherUserId)
     }
 }
 
@@ -49,7 +59,7 @@ safetyRouter.post("/blocks", UserAuth, handle(async (req, res) => {
     if (!(await User.exists({ _id: userId }))) {
         return userNotFound(res)
     }
-    await blockUser(req.user._id, userId)
+    await blockAndPart(req.user._id, userId)
     res.json({ message: "User blocked" })
 }))
 
@@ -69,10 +79,7 @@ safetyRouter.delete("/connections/:userId", UserAuth, handle(async (req, res) =>
     if (!isObjectId(otherUserId)) {
         return invalidId(res)
     }
-    const accepted = {
-        $or: [{ fromUserId: userId, toUserId: otherUserId }, { fromUserId: otherUserId, toUserId: userId }],
-        status: "accepted"
-    }
+    const accepted = acceptedBetween(userId, otherUserId)
     const [connected, blocked] = await Promise.all([
         ConnectionRequest.exists(accepted),
         isBlocked(userId, otherUserId)
@@ -84,6 +91,7 @@ safetyRouter.delete("/connections/:userId", UserAuth, handle(async (req, res) =>
     await cancelOpenSprint(userId, otherUserId)
     // rejected rows stay, which keeps the two out of each other's feed
     await ConnectionRequest.updateMany(accepted, { status: "rejected" })
+    emitParted(userId, otherUserId)
     res.json({ message: "Connection removed" })
 }))
 
@@ -129,7 +137,7 @@ safetyRouter.post("/reports", UserAuth, reportLimiter, handle(async (req, res) =
     }
     // blocked first: a retry after a failure then can't leave two reports
     if (block) {
-        await blockUser(req.user._id, userId)
+        await blockAndPart(req.user._id, userId)
     }
     await Report.create({ reporterId: req.user._id, reportedId: userId, reason, details: details?.trim() || undefined })
     res.status(201).json({ message: "Report sent. Thank you" })
